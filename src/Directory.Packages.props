@@ -4,30 +4,32 @@
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Autofac" Version="9.3.0" />
+    <PackageVersion Include="Autofac" Version="9.3.5" />
     <PackageVersion Include="DotNet.Glob" Version="3.1.3" />
-    <PackageVersion Include="Markdig" Version="1.3.2" />
+    <PackageVersion Include="Markdig" Version="1.8.0" />
     <PackageVersion Include="Microsoft.Build.Locator" Version="1.2.2" />
+    <!-- Lunet.Api.DotNet.Extractor runs as an analyzer inside the user's compiler, which refuses analyzers
+         built against a newer Roslyn (CS9057): keep these at a version shipped by the supported .NET SDKs. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.VisualBasic" Version="5.3.0" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.9" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
-    <PackageVersion Include="MinVer" Version="7.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageVersion Include="NuGet.Versioning" Version="7.6.0" />
-    <PackageVersion Include="NUglify" Version="1.21.17" />
-    <PackageVersion Include="NUnit" Version="4.6.1" />
-    <PackageVersion Include="NUnit3TestAdapter" Version="6.2.0" />
-    <PackageVersion Include="Scriban" Version="7.2.5" />
-    <PackageVersion Include="SharpYaml" Version="3.11.0" />
+    <PackageVersion Include="NuGet.Versioning" Version="8.0.1" />
+    <PackageVersion Include="NUglify" Version="1.24.1" />
+    <PackageVersion Include="NUnit" Version="5.0.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageVersion Include="Scriban" Version="7.6.2" />
+    <PackageVersion Include="SharpYaml" Version="3.19.1" />
     <PackageVersion Include="SuperluminalPerf" Version="1.3.0" />
     <PackageVersion Include="System.Collections.Immutable" Version="1.5.0" />
-    <PackageVersion Include="System.IO.Hashing" Version="10.0.9" />
-    <PackageVersion Include="Tomlyn" Version="2.9.0" />
-    <PackageVersion Include="XenoAtom.CommandLine" Version="2.0.3" />
-    <PackageVersion Include="XenoAtom.CommandLine.Terminal" Version="2.0.3" />
-    <PackageVersion Include="XenoAtom.Logging" Version="1.2.0" />
-    <PackageVersion Include="XenoAtom.Logging.Terminal" Version="1.2.0" />
-    <PackageVersion Include="Zio" Version="0.24.0" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
+    <PackageVersion Include="Tomlyn" Version="2.11.6" />
+    <PackageVersion Include="XenoAtom.CommandLine" Version="2.1.0" />
+    <PackageVersion Include="XenoAtom.CommandLine.Terminal" Version="2.1.0" />
+    <PackageVersion Include="XenoAtom.Logging" Version="1.3.0" />
+    <PackageVersion Include="XenoAtom.Logging.Terminal" Version="1.3.0" />
+    <PackageVersion Include="Zio" Version="0.25.0" />
   </ItemGroup>
 </Project>
