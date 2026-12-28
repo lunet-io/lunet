@@ -97,33 +97,36 @@ public sealed class SiteLogger
 
     public bool IsEnabled(LogLevel level)
     {
-        return _factory.IsEnabled(Category, level) && _logger.IsEnabled(level);
+        return _factory.IsEnabled(Category, level);
     }
 
     public void Log(LogLevel level, LogEventId eventId, string message)
     {
         if (!IsEnabled(level)) return;
 
-        switch (level)
+        if (_logger.IsEnabled(level))
         {
-            case LogLevel.Trace:
-                _logger.Trace(eventId, message);
-                break;
-            case LogLevel.Debug:
-                _logger.Debug(eventId, message);
-                break;
-            case LogLevel.Info:
-                _logger.Info(eventId, message);
-                break;
-            case LogLevel.Warn:
-                _logger.Warn(eventId, message);
-                break;
-            case LogLevel.Error:
-                _logger.Error(eventId, message);
-                break;
-            case LogLevel.Fatal:
-                _logger.Fatal(eventId, message);
-                break;
+            switch (level)
+            {
+                case LogLevel.Trace:
+                    _logger.Trace(eventId, message);
+                    break;
+                case LogLevel.Debug:
+                    _logger.Debug(eventId, message);
+                    break;
+                case LogLevel.Info:
+                    _logger.Info(eventId, message);
+                    break;
+                case LogLevel.Warn:
+                    _logger.Warn(eventId, message);
+                    break;
+                case LogLevel.Error:
+                    _logger.Error(eventId, message);
+                    break;
+                case LogLevel.Fatal:
+                    _logger.Fatal(eventId, message);
+                    break;
+            }
         }
 
         _factory.NotifyLogged(level, message);

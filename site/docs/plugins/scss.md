@@ -14,7 +14,7 @@ When Lunet encounters an `.scss` file during the build (either standalone or as 
 2. Changes the output extension to `.css`.
 3. If the file is part of a bundle, the compiled CSS is passed along for concatenation and/or minification.
 
-Dart Sass is automatically downloaded on first use (version 1.94.0) and cached locally. No manual installation is required.
+Dart Sass is automatically downloaded on first use (version 1.109.0) and cached locally. No manual installation is required.
 
 > **Note:** Only `.scss` files are compiled. The indented `.sass` syntax is not currently supported by the SCSS module.
 

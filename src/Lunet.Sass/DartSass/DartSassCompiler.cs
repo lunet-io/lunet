@@ -22,9 +22,9 @@ public class DartSassCompiler : IDisposable
     /// <summary>
     /// Creates a new instance of the DartSassCompiler.
     /// </summary>
-    /// <param name="version">Version of dart-sass to use (default: 1.94.0).</param>
+    /// <param name="version">Version of dart-sass to use (default: 1.109.0).</param>
     /// <param name="cacheDirectory">Directory to cache the executable (default: app directory).</param>
-    public DartSassCompiler(string version = "1.94.0", string? cacheDirectory = null)
+    public DartSassCompiler(string version = "1.109.0", string? cacheDirectory = null)
     {
         _version = version;
         _cacheDirectory = cacheDirectory ?? Path.Combine(AppContext.BaseDirectory, ".dart-sass", version);
