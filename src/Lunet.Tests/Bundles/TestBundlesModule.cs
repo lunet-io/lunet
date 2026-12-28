@@ -5,6 +5,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Lunet.Bundles;
 using Lunet.Core;
 using Lunet.Resources;
@@ -246,6 +248,100 @@ public class TestBundlesModule
         Assert.AreEqual(1, bundle.Links.Count);
         Assert.AreEqual("/assets/components/app.js", bundle.Links[0].UrlWithoutBasePath);
         StringAssert.EndsWith("/assets/components/app.js", bundle.Links[0].Url!);
+    }
+
+    [Test]
+    public async Task TestBundleIncludesContentHashOnLocalLinksOnlyAndChangesWhenContentChanges()
+    {
+        static async Task<string> BuildSiteHtmlAsync(string cssContent, string jsContent)
+        {
+            var context = new LunetAppTestContext();
+            context.WriteAllText("/site/config.scriban", """
+                baseurl = "https://example.com"
+                with bundle
+                  css "/css/main.css"
+                  js "/js/app.js"
+                end
+                """);
+            context.WriteAllText("/site/css/main.css", cssContent);
+            context.WriteAllText("/site/js/app.js", jsContent);
+            context.WriteAllText("/site/.lunet/layouts/_default.sbn-html", """
+                <!doctype html>
+                <html>
+                <head>
+                {{~ Head ~}}
+                </head>
+                <body>{{ content }}</body>
+                </html>
+                """);
+            context.WriteAllText("/site/readme.md", """
+                ---
+                title: Home
+                ---
+                # Home
+                """);
+
+            var exitCode = await context.RunAsync("--input-dir=site", "build", "--dev");
+            Assert.AreEqual(0, exitCode);
+            return context.ReadAllText("/site/.lunet/build/www/index.html");
+        }
+
+        var html1 = await BuildSiteHtmlAsync("body { color: red; }", "console.log(1);");
+        var html1Repeat = await BuildSiteHtmlAsync("body { color: red; }", "console.log(1);");
+        var html2 = await BuildSiteHtmlAsync("body { color: blue; }", "console.log(1);");
+
+        var cssMatch1 = Regex.Match(html1, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        var jsMatch1 = Regex.Match(html1, @"src=""/js/app\.js\?v=([0-9a-f]{8,})""");
+        var cssMatch1Repeat = Regex.Match(html1Repeat, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        var cssMatch2 = Regex.Match(html2, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        var jsMatch2 = Regex.Match(html2, @"src=""/js/app\.js\?v=([0-9a-f]{8,})""");
+
+        Assert.IsTrue(cssMatch1.Success, $"Expected versioned CSS link in HTML:\n{html1}");
+        Assert.IsTrue(jsMatch1.Success, $"Expected versioned JS link in HTML:\n{html1}");
+        Assert.AreEqual(cssMatch1.Groups[1].Value, cssMatch1Repeat.Groups[1].Value, "Hash must be deterministic for identical content.");
+        Assert.AreNotEqual(cssMatch1.Groups[1].Value, cssMatch2.Groups[1].Value, "CSS hash must change when CSS content changes.");
+        Assert.AreEqual(jsMatch1.Groups[1].Value, jsMatch2.Groups[1].Value, "JS hash must stay the same when JS content is unchanged.");
+    }
+
+    [Test]
+    public void TestBundleDoesNotAppendHashToExternalHostLinks()
+    {
+        using var context = new SiteTestContext();
+        var plugin = new BundlePlugin(context.Site);
+        var bundle = plugin.GetOrCreateBundle(null);
+        bundle.AddCss("/css/main.css");
+        bundle.Links.Add(new BundleLink(bundle, BundleObjectProperties.CssType, null, "https://cdn.example.com/lib.css", null, ""));
+        bundle.Links.Add(new BundleLink(bundle, BundleObjectProperties.JsType, null, "//cdn.example.com/lib.js", null, "defer"));
+
+        var cssFile = context.CreateFileContentObject("/css/main.css", "body { color: black; }");
+        context.Site.StaticFiles.Add(cssFile);
+        var page = context.CreateDynamicContentObject("/index.html");
+        context.Site.Pages.Add(page);
+
+        plugin.BundleProcessor.Process(ProcessingStage.BeforeProcessingContent);
+
+        Assert.NotNull(bundle.Links[0].Hash);
+        Assert.IsNull(bundle.Links[1].Hash);
+        Assert.IsNull(bundle.Links[2].Hash);
+
+        // Even if an external link had a hash set, _builtins/bundle.sbn-html must leave external hosts unchanged
+        bundle.Links[1].Hash = "deadbeef";
+        bundle.Links[2].Hash = "cafebabe";
+
+        var includeContent = context.Site.MetaFileSystem.ReadAllText("/includes/_builtins/bundle.sbn-html");
+        var template = Scriban.Template.Parse(includeContent);
+        var scriptContext = new Scriban.TemplateContext();
+        scriptContext.PushGlobal(context.Site.Builtins);
+        var globals = new Scriban.Runtime.ScriptObject();
+        globals.SetValue("page", page, true);
+        scriptContext.PushGlobal(globals);
+
+        var rendered = template.Render(scriptContext);
+        StringAssert.Contains($@"href=""/css/main.css?v={bundle.Links[0].Hash}""", rendered);
+        StringAssert.Contains(@"href=""https://cdn.example.com/lib.css""", rendered);
+        StringAssert.Contains(@"src=""//cdn.example.com/lib.js""", rendered);
+        StringAssert.DoesNotContain("cdn.example.com/lib.css?v=", rendered);
+        StringAssert.DoesNotContain("cdn.example.com/lib.js?v=", rendered);
     }
 
     private static object? InvokeBundleFunction(BundlePlugin plugin, params object[] args)

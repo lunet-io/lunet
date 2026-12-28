@@ -3,12 +3,16 @@
 // See the license.txt file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Lunet.Core;
 using Lunet.Tests.Infrastructure;
 using Lunet.Watcher;
+using Zio;
+using Zio.FileSystems;
 
 namespace Lunet.Tests.Watcher;
 
@@ -88,6 +92,120 @@ public class TestWatcherModule
 
         Assert.NotNull(args.FileEvents);
         Assert.AreEqual(0, args.FileEvents.Count);
+    }
+
+    [Test]
+    public void TestSiteWatcherIgnoresDirectoryNotFoundDuringWatchAndEnumeration()
+    {
+        using var innerFs = new MemoryFileSystem();
+        innerFs.CreateDirectory("/ephemeral");
+        innerFs.CreateDirectory("/vanished");
+        innerFs.CreateDirectory("/stable");
+
+        using var racingFs = new RacingWatchFileSystem(
+            innerFs,
+            throwOnEnableForPath: path => path == "/ephemeral" ? new DirectoryNotFoundException("Gone before enable") : null,
+            throwOnEnumerateForPath: path => path == "/vanished" ? new DirectoryNotFoundException("Gone before enumerate") : null);
+
+        var fileSystems = new CustomRootFileSystems(racingFs);
+        var config = new SiteConfiguration(new SiteLoggerFactory(defaultConsole: false), fileSystems);
+        using var watcherService = new SiteWatcherService(config)
+        {
+            IsHandlingPath = _ => true,
+        };
+
+        Assert.DoesNotThrow(() => watcherService.Start());
+    }
+
+    [Test]
+    public void TestSiteWatcherDoesNotHideNonDirectoryNotFoundErrors()
+    {
+        using var innerFs = new MemoryFileSystem();
+        innerFs.CreateDirectory("/denied");
+
+        using var failingFs = new RacingWatchFileSystem(
+            innerFs,
+            throwOnEnableForPath: path => path == "/denied" ? new UnauthorizedAccessException("Access denied") : null,
+            throwOnEnumerateForPath: null);
+
+        var fileSystems = new CustomRootFileSystems(failingFs);
+        var config = new SiteConfiguration(new SiteLoggerFactory(defaultConsole: false), fileSystems);
+        using var watcherService = new SiteWatcherService(config)
+        {
+            IsHandlingPath = _ => true,
+        };
+
+        Assert.Throws<UnauthorizedAccessException>(() => watcherService.Start());
+    }
+
+    private sealed class CustomRootFileSystems : SiteFileSystems
+    {
+        public CustomRootFileSystems(IFileSystem rootFileSystem)
+        {
+            InputFileSystem = rootFileSystem;
+            OutputFileSystem = new MemoryFileSystem();
+        }
+    }
+
+    private sealed class RacingWatchFileSystem : ComposeFileSystem
+    {
+        private readonly Func<UPath, Exception?>? _throwOnEnableForPath;
+        private readonly Func<UPath, Exception?>? _throwOnEnumerateForPath;
+
+        public RacingWatchFileSystem(
+            IFileSystem fallback,
+            Func<UPath, Exception?>? throwOnEnableForPath,
+            Func<UPath, Exception?>? throwOnEnumerateForPath)
+            : base(fallback, owned: false)
+        {
+            _throwOnEnableForPath = throwOnEnableForPath;
+            _throwOnEnumerateForPath = throwOnEnumerateForPath;
+        }
+
+        protected override UPath ConvertPathToDelegate(UPath path) => path;
+
+        protected override UPath ConvertPathFromDelegate(UPath path) => path;
+
+        protected override IEnumerable<UPath> EnumeratePathsImpl(UPath path, string searchPattern, SearchOption searchOption, SearchTarget searchTarget)
+        {
+            var ex = _throwOnEnumerateForPath?.Invoke(path);
+            if (ex is not null)
+            {
+                throw ex;
+            }
+
+            return base.EnumeratePathsImpl(path, searchPattern, searchOption, searchTarget);
+        }
+
+        protected override IFileSystemWatcher WatchImpl(UPath path)
+        {
+            return new ThrowingWatcher(this, path, _throwOnEnableForPath?.Invoke(path));
+        }
+
+        private sealed class ThrowingWatcher : Zio.FileSystems.FileSystemWatcher
+        {
+            private readonly Exception? _exceptionOnEnable;
+
+            public ThrowingWatcher(IFileSystem fileSystem, UPath path, Exception? exceptionOnEnable)
+                : base(fileSystem, path)
+            {
+                _exceptionOnEnable = exceptionOnEnable;
+            }
+
+            public override bool EnableRaisingEvents
+            {
+                get => base.EnableRaisingEvents;
+                set
+                {
+                    if (value && _exceptionOnEnable is not null)
+                    {
+                        throw _exceptionOnEnable;
+                    }
+
+                    base.EnableRaisingEvents = value;
+                }
+            }
+        }
     }
 
     private static void SetCurrentSite(SiteRunner runner, SiteObject site)

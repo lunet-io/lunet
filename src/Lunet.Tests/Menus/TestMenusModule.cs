@@ -523,6 +523,74 @@ public class TestMenusModule
         AssertActiveMenuItems(context, "/docs/p01/", 0, ["/docs/p01/"]);
     }
 
+    [Test]
+    public async Task TestOptionalMenuEntryOmitsMissingPageWithoutError()
+    {
+        var context = new LunetAppTestContext();
+        context.WriteAllText("/site/config.scriban", """
+            baseurl = "https://example.com"
+            """);
+        context.WriteAllText("/site/menu.yml", """
+            home:
+              - { path: readme.md, title: "Home" }
+              - { path: api/readme.md, title: "API", folder: true, optional: true }
+            """);
+        context.WriteAllText("/site/.lunet/layouts/_default.sbn-html", """
+            <!doctype html>
+            <html><body>{{ site.menu.home.render { kind: "nav", depth: 1 } }}{{ content }}</body></html>
+            """);
+        context.WriteAllText("/site/readme.md", """
+            ---
+            title: Home
+            ---
+            # Home
+            """);
+
+        var exitCode = await context.RunAsync("--input-dir=site", "build", "--dev");
+        Assert.AreEqual(0, exitCode, "Optional missing menu entry should not fail the build or log an error.");
+
+        var html = context.ReadAllText("/site/.lunet/build/www/index.html");
+        StringAssert.Contains("Home", html);
+        StringAssert.DoesNotContain("API", html);
+    }
+
+    [Test]
+    public async Task TestOptionalMenuEntryIncludesPageWhenPresent()
+    {
+        var context = new LunetAppTestContext();
+        context.WriteAllText("/site/config.scriban", """
+            baseurl = "https://example.com"
+            """);
+        context.WriteAllText("/site/menu.yml", """
+            home:
+              - { path: readme.md, title: "Home" }
+              - { path: api/readme.md, title: "API", folder: true, optional: true }
+            """);
+        context.WriteAllText("/site/.lunet/layouts/_default.sbn-html", """
+            <!doctype html>
+            <html><body>{{ site.menu.home.render { kind: "nav", depth: 1 } }}{{ content }}</body></html>
+            """);
+        context.WriteAllText("/site/readme.md", """
+            ---
+            title: Home
+            ---
+            # Home
+            """);
+        context.WriteAllText("/site/api/readme.md", """
+            ---
+            title: API
+            ---
+            # API
+            """);
+
+        var exitCode = await context.RunAsync("--input-dir=site", "build", "--dev");
+        Assert.AreEqual(0, exitCode);
+
+        var html = context.ReadAllText("/site/.lunet/build/www/index.html");
+        StringAssert.Contains("Home", html);
+        StringAssert.Contains("API", html);
+    }
+
     private static void AssertActiveMenuItems(LunetAppTestContext context, string pageUrl, int menuIndex, string[] expectedActiveUrls)
     {
         var pageHtml = context.ReadAllText($"/site/.lunet/build/www{pageUrl}index.html");

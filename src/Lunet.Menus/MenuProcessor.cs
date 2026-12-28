@@ -42,12 +42,26 @@ public class MenuProcessor : ContentProcessor<MenuPlugin>
 
         FilterMenusForCurrentEnvironment();
 
+        var removedMenus = new HashSet<MenuObject>();
+
         foreach (var menu in _menus)
         {
+            if (IsRemoved(menu, removedMenus))
+            {
+                continue;
+            }
+
             if (menu.Path != null)
             {
                 if (!Site.Content.Finder.TryFindByPath(menu.Path, out ContentObject? page) || page is null)
                 {
+                    if (menu.Optional)
+                    {
+                        removedMenus.Add(menu);
+                        menu.Parent?.Children.Remove(menu);
+                        continue;
+                    }
+
                     Site.Error($"Cannot find menu path {menu.Path}.");
                     continue;
                 }
@@ -95,10 +109,33 @@ public class MenuProcessor : ContentProcessor<MenuPlugin>
             }
         }
 
+        if (removedMenus.Count > 0)
+        {
+            _menus.RemoveAll(menu => IsRemoved(menu, removedMenus));
+        }
+
         ApplyRootSelfItems();
 
         // No need to keep the list after the processing
         _menus.Clear();
+    }
+
+    private static bool IsRemoved(MenuObject menu, HashSet<MenuObject> removedMenus)
+    {
+        if (removedMenus.Count == 0)
+        {
+            return false;
+        }
+
+        for (var current = menu; current is not null; current = current.Parent)
+        {
+            if (removedMenus.Contains(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void FilterMenusForCurrentEnvironment()

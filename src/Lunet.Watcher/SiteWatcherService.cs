@@ -297,10 +297,23 @@ public class SiteWatcherService : ISiteService
 
         if (IsPathToWatch(entry.Path))
         {
-            CreateFileWatch(entry);
+            if (!CreateFileWatch(entry))
+            {
+                return;
+            }
         }
 
-        foreach (var directory in entry.EnumerateDirectories())
+        List<DirectoryEntry> directories;
+        try
+        {
+            directories = new List<DirectoryEntry>(entry.EnumerateDirectories());
+        }
+        catch (System.IO.DirectoryNotFoundException)
+        {
+            return;
+        }
+
+        foreach (var directory in directories)
         {
             if (isEntryLunet)
             {
@@ -344,18 +357,18 @@ public class SiteWatcherService : ISiteService
         return path.IsInDirectory(SiteFileSystems.BuildFolder, true);
     }
 
-    private void CreateFileWatch(DirectoryEntry directory)
+    private bool CreateFileWatch(DirectoryEntry directory)
     {
         lock (_watchers)
         {
             if (_isDisposing)
             {
-                return;
+                return false;
             }
 
             if (_watchers.TryGetValue(directory, out var watcher))
             {
-                return;
+                return true;
             }
 
             if (_siteConfig.CanTrace())
@@ -363,7 +376,15 @@ public class SiteWatcherService : ISiteService
                 _siteConfig.Trace($"Tracking file system changed for directory [{directory}]");
             }
 
-            watcher = directory.FileSystem.Watch(directory.Path);
+            try
+            {
+                watcher = directory.FileSystem.Watch(directory.Path);
+            }
+            catch (System.IO.DirectoryNotFoundException)
+            {
+                return false;
+            }
+
             watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName;
             watcher.Filter = "";
             watcher.InternalBufferSize = 64 * 1024;
@@ -374,9 +395,23 @@ public class SiteWatcherService : ISiteService
             watcher.Renamed += OnFileSystemEvent;
             watcher.Error += WatcherOnError;
 
-            watcher.EnableRaisingEvents = true;
+            try
+            {
+                watcher.EnableRaisingEvents = true;
+            }
+            catch (System.IO.DirectoryNotFoundException)
+            {
+                DisposeWatcher(watcher);
+                return false;
+            }
+            catch (ArgumentException) when (!directory.Exists)
+            {
+                DisposeWatcher(watcher);
+                return false;
+            }
 
             _watchers.Add(directory, watcher);
+            return true;
         }
     }
 

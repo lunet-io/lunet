@@ -49,6 +49,15 @@ public class BundleLink : DynamicObject<BundleObject>
         set => this["mode"] = value;
     }
 
+    /// <summary>
+    /// Gets or sets a short content hash for cache-busting local bundle assets.
+    /// </summary>
+    public string? Hash
+    {
+        get => GetSafeValue<string>("hash");
+        set => this["hash"] = value;
+    }
+
     public string? Content { get; set; }
 
     public ContentObject? ContentObject { get; set; }

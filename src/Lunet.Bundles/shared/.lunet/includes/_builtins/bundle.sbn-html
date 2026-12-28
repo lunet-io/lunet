@@ -1,11 +1,19 @@
 ﻿{{~ # Generates bundle links ~}}
 {{~ for $link in (bundle page.bundle).links ~}}
     {{~ if $link.type == "css" ~}}
-    <link rel="stylesheet" href="{{$link.url}}">
+    {{~ $href = $link.url ~}}
+    {{~ if $link.hash && $link.hash != "" && !($href | string.starts_with "http://") && !($href | string.starts_with "https://") && !($href | string.starts_with "//") ~}}
+        {{~ $href = $href + (($href | string.contains "?") ? "&v=" : "?v=") + $link.hash ~}}
+    {{~ end ~}}
+    <link rel="stylesheet" href="{{$href}}">
     {{~ end ~}}
 {{~ end ~}}
 {{~ for $link in (bundle page.bundle).links ~}}
     {{~ if $link.type == "js" ~}}
-    <script src="{{$link.url}}" {{if $link.mode != ""; $link.mode; end }}></script>
+    {{~ $src = $link.url ~}}
+    {{~ if $link.hash && $link.hash != "" && !($src | string.starts_with "http://") && !($src | string.starts_with "https://") && !($src | string.starts_with "//") ~}}
+        {{~ $src = $src + (($src | string.contains "?") ? "&v=" : "?v=") + $link.hash ~}}
+    {{~ end ~}}
+    <script src="{{$src}}" {{if $link.mode != ""; $link.mode; end }}></script>
     {{~ end ~}}
 {{~ end ~}}

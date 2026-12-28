@@ -339,8 +339,44 @@ public class BundleProcessor : ProcessorBase<BundlePlugin>
             if (contentObject != null)
             {
                 link.Url = contentObject.Url;
+                if ((link.Type == BundleObjectProperties.CssType || link.Type == BundleObjectProperties.JsType) &&
+                    !IsExternalUrl(link.Url))
+                {
+                    link.Hash = ComputeShortContentHash(contentObject);
+                }
             }
         }
+    }
+
+    private const int ShortHashLength = 8;
+
+    private static bool IsExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        return url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               url.StartsWith("//", StringComparison.Ordinal);
+    }
+
+    private static string? ComputeShortContentHash(ContentObject contentObject)
+    {
+        if (contentObject.Content is not null)
+        {
+            var bytes = Encoding.UTF8.GetBytes(contentObject.Content);
+            return HashUtil.HashBytesHex(bytes).Substring(0, ShortHashLength);
+        }
+
+        if (!contentObject.SourceFile.IsEmpty && contentObject.SourceFile.Exists())
+        {
+            using var stream = contentObject.SourceFile.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return HashUtil.HashStreamHex(stream).Substring(0, ShortHashLength);
+        }
+
+        return null;
     }
 
 

@@ -54,6 +54,7 @@ All `path` values are resolved relative to the directory containing the `menu.ym
 | `pre` | string | - | HTML prepended before the title text |
 | `post` | string | - | HTML appended after the title text |
 | `folder` | bool | `false` | Adopt generated child menus from the same directory |
+| `optional` | bool | `false` | Omit this entry without logging an error if its target `path` does not exist (useful when optional sections such as API docs are disabled) |
 | `self` | bool | `false` | Mark this entry as the breadcrumb root (useful for a "Home" link) |
 | `separator` | bool | `false` | Render as a visual separator instead of a link |
 | `target` | string | - | HTML `target` attribute on the link (e.g. `"_blank"`) |

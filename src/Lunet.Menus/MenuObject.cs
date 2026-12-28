@@ -113,6 +113,15 @@ public class MenuObject : DynamicObject
         set => SetValue("generated", value);
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a missing target page omits this menu entry without an error.
+    /// </summary>
+    public bool Optional
+    {
+        get => GetSafeValue<bool>("optional");
+        set => SetValue("optional", value);
+    }
+
     public int Width
     {
         get

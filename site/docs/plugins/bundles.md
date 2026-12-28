@@ -150,6 +150,8 @@ _builtins/bundle.sbn-html
 
 CSS `<link>` tags are emitted first, then `<script>` tags. For JavaScript, the `mode` attribute is applied (e.g. `defer`, `async`). Content-type entries (file copies) do not produce any HTML tags.
 
+Local CSS and JS bundle links automatically include a short content hash query parameter (`?v=<hash>`, exposed on each link as `$link.hash`) computed from the final asset content (after SCSS compilation, minification, and concatenation). The query string stays stable across builds until the file content changes, preventing stale cached stylesheets or scripts after deployments. Links pointing to external hosts (`http://`, `https://`, `//`) are left unchanged.
+
 Most themes include this automatically. If your theme does not, add it from `config.scriban`:
 
 ```scriban
