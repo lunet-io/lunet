@@ -189,13 +189,14 @@ Scriban:
 
 ## Referenced assemblies
 
-Use `references` to include API from referenced assemblies (for example NuGet packages):
+Use `references` to include API from referenced assemblies (for example NuGet packages or referenced projects):
 
 - `api.dotnet.references` applies to all configured projects
 - `projects[i].references` applies only to one project
 - both lists are merged (duplicates removed)
+- if multiple projects pull in the same referenced assembly, duplicate UIDs from that assembly are deduplicated (preferring the copy with richer documentation); duplicate UIDs from different assemblies remain an error naming both assemblies
 
-If XML docs are available for referenced assemblies, summaries and remarks are surfaced.
+If XML docs are available for referenced assemblies (including `<ProjectReference>` reference assemblies under `obj/.../ref/` whose `.xml` file is emitted in the parent intermediate folder), summaries and remarks are surfaced.
 
 ## Namespace and member docs from Markdown
 

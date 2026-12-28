@@ -185,8 +185,9 @@ namespace Lunet.Api.DotNet.Extractor
 
         /// <summary>
         /// When running under <c>dotnet build</c> (no Workspace layer), Roslyn does not automatically attach
-        /// XML documentation providers to metadata references. Attach providers when a sibling <c>.xml</c>
-        /// file exists next to a referenced <c>.dll</c>.
+        /// XML documentation providers to metadata references. Attach providers when a matching <c>.xml</c>
+        /// file exists next to a referenced <c>.dll</c>, or in the parent/sibling output folder for
+        /// reference assemblies (for example <c>obj/.../ref/Assembly.dll</c> with <c>obj/.../Assembly.xml</c>).
         /// </summary>
         private static Compilation WithXmlDocumentationForReferences(Compilation compilation)
         {
@@ -201,8 +202,8 @@ namespace Lunet.Api.DotNet.Extractor
                     continue;
                 }
 
-                var xmlPath = Path.ChangeExtension(dllPath, ".xml");
-                if (!File.Exists(xmlPath))
+                var xmlPath = TryFindXmlDocumentationPath(dllPath);
+                if (xmlPath == null)
                 {
                     continue;
                 }
@@ -223,6 +224,66 @@ namespace Lunet.Api.DotNet.Extractor
             }
 
             return updated;
+        }
+
+        internal static string TryFindXmlDocumentationPath(string dllPath)
+        {
+            if (string.IsNullOrWhiteSpace(dllPath))
+            {
+                return null;
+            }
+
+            // 1. Sibling .xml file next to the referenced .dll.
+            var siblingXmlPath = Path.ChangeExtension(dllPath, ".xml");
+            if (File.Exists(siblingXmlPath))
+            {
+                return siblingXmlPath;
+            }
+
+            var xmlFileName = Path.GetFileName(siblingXmlPath);
+            if (string.IsNullOrEmpty(xmlFileName))
+            {
+                return null;
+            }
+
+            var directory = Path.GetDirectoryName(dllPath);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return null;
+            }
+
+            var dirName = Path.GetFileName(directory);
+            var parentDirectory = Path.GetDirectoryName(directory);
+
+            // 2. ProjectReference reference assemblies live in obj/<Config>/<Tfm>/ref/ (or refint/),
+            //    while the generated XML documentation file is emitted into the parent obj/<Config>/<Tfm>/ directory.
+            if (!string.IsNullOrEmpty(parentDirectory) &&
+                (string.Equals(dirName, "ref", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(dirName, "refint", StringComparison.OrdinalIgnoreCase)))
+            {
+                var parentXmlPath = Path.Combine(parentDirectory, xmlFileName);
+                if (File.Exists(parentXmlPath))
+                {
+                    return parentXmlPath;
+                }
+            }
+
+            // 3. NuGet package reference assemblies live in ref/<tfm>/Assembly.dll while XML docs live in lib/<tfm>/Assembly.xml.
+            if (!string.IsNullOrEmpty(parentDirectory) &&
+                string.Equals(Path.GetFileName(parentDirectory), "ref", StringComparison.OrdinalIgnoreCase))
+            {
+                var packageRoot = Path.GetDirectoryName(parentDirectory);
+                if (!string.IsNullOrEmpty(packageRoot))
+                {
+                    var libXmlPath = Path.Combine(packageRoot, "lib", dirName, xmlFileName);
+                    if (File.Exists(libXmlPath))
+                    {
+                        return libXmlPath;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private sealed class XmlFileDocumentationProvider : DocumentationProvider
@@ -277,25 +338,27 @@ namespace Lunet.Api.DotNet.Extractor
                         IgnoreWhitespace = true,
                     }))
                     {
-                        while (reader.Read())
+                        if (reader.Read())
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-
-                            if (reader.NodeType != XmlNodeType.Element || reader.Name != "member")
+                            while (!reader.EOF)
                             {
-                                continue;
-                            }
+                                cancellationToken.ThrowIfCancellationRequested();
 
-                            var name = reader.GetAttribute("name");
-                            if (string.IsNullOrEmpty(name))
-                            {
-                                continue;
-                            }
+                                if (reader.NodeType == XmlNodeType.Element && reader.Name == "member")
+                                {
+                                    var name = reader.GetAttribute("name");
+                                    var content = reader.ReadOuterXml();
+                                    if (!string.IsNullOrEmpty(name) && !map.ContainsKey(name))
+                                    {
+                                        map.Add(name, content);
+                                    }
+                                    continue;
+                                }
 
-                            var content = reader.ReadOuterXml();
-                            if (!map.ContainsKey(name))
-                            {
-                                map.Add(name, content);
+                                if (!reader.Read())
+                                {
+                                    break;
+                                }
                             }
                         }
                     }

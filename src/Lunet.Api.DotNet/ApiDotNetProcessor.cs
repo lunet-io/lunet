@@ -740,13 +740,68 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         }
         else
         {
-            if (ApiDotNetObject.Objects.Contains(uid))
+            if (ApiDotNetObject.Objects.TryGetValue(uid, out var existingValue) && existingValue is ScriptObject existingObj)
             {
-                Site.Error($"The api dotnet uid {uid} is already registered.");
+                var existingAssembly = GetPrimaryAssemblyName(existingObj);
+                var incomingAssembly = GetPrimaryAssemblyName(obj);
+
+                if (string.Equals(existingAssembly, incomingAssembly, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (GetDocumentationScore(obj) > GetDocumentationScore(existingObj))
+                    {
+                        ApiDotNetObject.Objects[uid] = obj;
+                    }
+                    return;
+                }
+
+                Site.Error($"The api dotnet uid `{uid}` is already registered by assembly `{existingAssembly ?? "unknown"}` and conflicts with assembly `{incomingAssembly ?? "unknown"}`.");
+                return;
             }
 
             ApiDotNetObject.Objects[uid] = obj;
         }
+    }
+
+    private static int GetDocumentationScore(ScriptObject obj)
+    {
+        var score = 0;
+        if (!string.IsNullOrWhiteSpace(obj.GetSafeValue<string>("summary")))
+        {
+            score += 4;
+        }
+
+        if (!string.IsNullOrWhiteSpace(obj.GetSafeValue<string>("remarks")))
+        {
+            score += 2;
+        }
+
+        if (EnumerateStrings(obj.GetSafeValue<ScriptArray>("example")).Any(x => !string.IsNullOrWhiteSpace(x)))
+        {
+            score += 2;
+        }
+
+        var syntax = obj.GetSafeValue<ScriptObject>("syntax");
+        if (syntax is not null)
+        {
+            if (EnumerateScriptObjects(syntax.GetSafeValue<ScriptArray>("parameters"))
+                .Any(p => !string.IsNullOrWhiteSpace(p.GetSafeValue<string>("description"))))
+            {
+                score += 1;
+            }
+
+            if (syntax.GetSafeValue<ScriptObject>("return") is { } returnObj &&
+                !string.IsNullOrWhiteSpace(returnObj.GetSafeValue<string>("description")))
+            {
+                score += 1;
+            }
+        }
+
+        if (obj["source"] is ScriptObject)
+        {
+            score += 1;
+        }
+
+        return score;
     }
 
     private void MergeNamespaceDocText(
