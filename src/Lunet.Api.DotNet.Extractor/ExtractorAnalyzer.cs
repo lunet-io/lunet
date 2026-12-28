@@ -109,7 +109,10 @@ namespace Lunet.Api.DotNet.Extractor
             
             //context.ReportDiagnostic(Diagnostic.Create(LoggerDiagnostic, null, $"Analyzer intermediateoutputpath {intermediateOutput} ok"));
 
-            var outputPath = Path.Combine(projectdir, intermediateOutput, $"{context.Compilation.AssemblyName}.api.json");
+            var normalizedIntermediateOutput = Path.DirectorySeparatorChar == '\\'
+                ? intermediateOutput
+                : intermediateOutput.Replace('\\', Path.DirectorySeparatorChar);
+            var outputPath = Path.Combine(projectdir, normalizedIntermediateOutput, $"{context.Compilation.AssemblyName}.api.json");
             var outputDir = Path.GetDirectoryName(outputPath);
             if (outputDir == null) return;
             Directory.CreateDirectory(outputDir);

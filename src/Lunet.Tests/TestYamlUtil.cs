@@ -14,24 +14,28 @@ namespace Lunet.Tests;
 
 public class TestYamlUtil
 {
-    [Test]
-    public void TestYamlFrontMatter()
+    [TestCase("\r\n", 87)]
+    [TestCase("\n", 79)]
+    public void TestYamlFrontMatter(string newLine, int expectedOffset)
     {
         TextPosition position;
-        var input = @"---
-name: yes
-intvalue: 12351235
-floatvalue: 12.3
-boooo: 
-  - a
-  - b
-  - c
----
-Yo
-";
+        var input = string.Join(newLine, new[]
+        {
+            "---",
+            "name: yes",
+            "intvalue: 12351235",
+            "floatvalue: 12.3",
+            "boooo: ",
+            "  - a",
+            "  - b",
+            "  - c",
+            "---",
+            "Yo",
+            string.Empty,
+        });
         var result = YamlUtil.FromYamlFrontMatter(input, out position);
 
-        Assert.AreEqual(new TextPosition(87, 8, 3), position);
+        Assert.AreEqual(new TextPosition(expectedOffset, 8, 3), position);
 
         Assert.IsInstanceOf<ScriptObject>(result);
         var scriptObject = result as ScriptObject ?? throw new InvalidOperationException("Expected a ScriptObject");

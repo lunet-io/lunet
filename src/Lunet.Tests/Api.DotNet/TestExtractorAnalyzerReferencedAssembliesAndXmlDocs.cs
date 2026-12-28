@@ -89,7 +89,7 @@ public class TestExtractorAnalyzerReferencedAssembliesAndXmlDocs
             {
                 ["build_property.generatedocumentationfile"] = "true",
                 ["build_property.projectdir"] = rootDirectory,
-                ["build_property.intermediateoutputpath"] = "obj\\",
+                ["build_property.intermediateoutputpath"] = $"obj{Path.DirectorySeparatorChar}",
                 ["build_property.lunetapidotnetincludeassemblies"] = "RefOne%253BRefTwo",
             };
 
@@ -210,7 +210,7 @@ public class TestExtractorAnalyzerReferencedAssembliesAndXmlDocs
             {
                 ["build_property.generatedocumentationfile"] = "true",
                 ["build_property.projectdir"] = rootDirectory,
-                ["build_property.intermediateoutputpath"] = "obj\\",
+                ["build_property.intermediateoutputpath"] = $"obj{Path.DirectorySeparatorChar}",
                 ["build_property.lunetapidotnetincludeassemblies"] = "RefOne",
                 ["build_metadata.AdditionalFiles.lunetapidotnet"] = "true",
             };
@@ -319,7 +319,7 @@ public class TestExtractorAnalyzerReferencedAssembliesAndXmlDocs
             {
                 ["build_property.generatedocumentationfile"] = "true",
                 ["build_property.projectdir"] = rootDirectory,
-                ["build_property.intermediateoutputpath"] = "obj\\",
+                ["build_property.intermediateoutputpath"] = $"obj{Path.DirectorySeparatorChar}",
                 ["build_property.lunetapidotnetincludeassemblies"] = "RefOne",
                 ["build_metadata.AdditionalFiles.lunetapidotnet"] = "true",
             };

@@ -30,9 +30,12 @@ public class DartSassTransform
 
         var content = file.GetOrLoadContent();
 
+        string? cacheDirectory = null;
         var cacheDirectoryEntry = site.CacheMetaFileSystem.ResolvePath("/");
-
-        var cacheDirectory = cacheDirectoryEntry.FileSystem.ConvertPathToInternal(cacheDirectoryEntry.Path);
+        if (cacheDirectoryEntry.FileSystem is PhysicalFileSystem)
+        {
+            cacheDirectory = cacheDirectoryEntry.FileSystem.ConvertPathToInternal(cacheDirectoryEntry.Path);
+        }
         
 
         var resolvedIncludePaths = new List<string>();
