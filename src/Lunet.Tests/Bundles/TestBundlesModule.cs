@@ -344,6 +344,107 @@ public class TestBundlesModule
         StringAssert.DoesNotContain("cdn.example.com/lib.js?v=", rendered);
     }
 
+    [Test]
+    public async Task TestBundleHashChangesWhenOnlyImportedScssPartialChanges()
+    {
+        using var context = new PhysicalLunetAppTestContext();
+        context.WriteAllText("site/config.scriban", """
+            baseurl = "https://example.com"
+            with bundle
+              css "/css/main.scss"
+            end
+            """);
+        context.WriteAllText("site/css/main.scss", "@use \"part\";\n");
+        context.WriteAllText("site/css/_part.scss", "body { color: red; }\n");
+        context.WriteAllText("site/.lunet/layouts/_default.sbn-html", """
+            <!doctype html>
+            <html>
+            <head>
+            {{~ Head ~}}
+            </head>
+            <body>{{ content }}</body>
+            </html>
+            """);
+        context.WriteAllText("site/readme.md", "---\ntitle: Home\n---\n# Home\n");
+
+        var siteDir = context.GetAbsolutePath("site");
+        var exitCode1 = await context.RunAsync($"--input-dir={siteDir}", "build", "--dev");
+        Assert.AreEqual(0, exitCode1, string.Join(Environment.NewLine, context.Logs));
+
+        var html1 = context.ReadAllText("site/.lunet/build/www/index.html");
+        var match1 = Regex.Match(html1, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        Assert.IsTrue(match1.Success, $"Expected versioned main.css link in HTML:\n{html1}");
+        StringAssert.Contains("red", context.ReadAllText("site/.lunet/build/www/css/main.css"));
+
+        // Modify only the imported partial _part.scss; leave main.scss untouched.
+        context.WriteAllText("site/css/_part.scss", "body { color: blue; }\n");
+        Assert.AreEqual(0, await context.RunAsync($"--input-dir={siteDir}", "build", "--dev"));
+
+        var html2 = context.ReadAllText("site/.lunet/build/www/index.html");
+        var match2 = Regex.Match(html2, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        Assert.IsTrue(match2.Success, $"Expected versioned main.css link in HTML:\n{html2}");
+        Assert.AreNotEqual(match1.Groups[1].Value, match2.Groups[1].Value, "Bundle hash must change when only an imported SCSS partial changes.");
+        StringAssert.Contains("blue", context.ReadAllText("site/.lunet/build/www/css/main.css"));
+
+        // Rebuild with no changes: hash must remain stable.
+        Assert.AreEqual(0, await context.RunAsync($"--input-dir={siteDir}", "build", "--dev"));
+        var html3 = context.ReadAllText("site/.lunet/build/www/index.html");
+        var match3 = Regex.Match(html3, @"href=""/css/main\.css\?v=([0-9a-f]{8,})""");
+        Assert.IsTrue(match3.Success);
+        Assert.AreEqual(match2.Groups[1].Value, match3.Groups[1].Value);
+    }
+
+    [Test]
+    public async Task TestBundleHashChangesWhenOnlyImportedScssPartialChangesWithMinifyAndConcat()
+    {
+        using var context = new PhysicalLunetAppTestContext();
+        context.WriteAllText("site/config.scriban", """
+            baseurl = "https://example.com"
+            with bundle
+              css "/css/main.scss"
+              css "/css/extra.css"
+              concat = true
+              minify = true
+            end
+            """);
+        context.WriteAllText("site/css/main.scss", "@use \"part\";\n");
+        context.WriteAllText("site/css/_part.scss", "body { color: red; }\n");
+        context.WriteAllText("site/css/extra.css", ".extra { margin: 0; }\n");
+        context.WriteAllText("site/.lunet/layouts/_default.sbn-html", """
+            <!doctype html>
+            <html>
+            <head>
+            {{~ Head ~}}
+            </head>
+            <body>{{ content }}</body>
+            </html>
+            """);
+        context.WriteAllText("site/readme.md", "---\ntitle: Home\n---\n# Home\n");
+
+        var siteDir = context.GetAbsolutePath("site");
+        var exitCode1 = await context.RunAsync($"--input-dir={siteDir}", "build", "--dev");
+        Assert.AreEqual(0, exitCode1, string.Join(Environment.NewLine, context.Logs));
+
+        var html1 = context.ReadAllText("site/.lunet/build/www/index.html");
+        var match1 = Regex.Match(html1, @"href=""/css/site\.css\?v=([0-9a-f]{8,})""");
+        Assert.IsTrue(match1.Success, $"Expected versioned concatenated bundle site.css link in HTML:\n{html1}");
+        var css1 = context.ReadAllText("site/.lunet/build/www/css/site.css");
+        StringAssert.Contains("red", css1);
+        StringAssert.Contains(".extra", css1);
+
+        // Modify only the imported partial _part.scss; leave main.scss and extra.css untouched.
+        context.WriteAllText("site/css/_part.scss", "body { color: green; }\n");
+        Assert.AreEqual(0, await context.RunAsync($"--input-dir={siteDir}", "build", "--dev"));
+
+        var html2 = context.ReadAllText("site/.lunet/build/www/index.html");
+        var match2 = Regex.Match(html2, @"href=""/css/site\.css\?v=([0-9a-f]{8,})""");
+        Assert.IsTrue(match2.Success, $"Expected versioned concatenated bundle site.css link in HTML:\n{html2}");
+        Assert.AreNotEqual(match1.Groups[1].Value, match2.Groups[1].Value, "Concatenated minified bundle hash must change when only an imported SCSS partial changes.");
+        var css2 = context.ReadAllText("site/.lunet/build/www/css/site.css");
+        StringAssert.Contains("green", css2);
+        StringAssert.Contains(".extra", css2);
+    }
+
     private static object? InvokeBundleFunction(BundlePlugin plugin, params object[] args)
     {
         var method = typeof(BundlePlugin).GetMethod("BundleFunction", BindingFlags.NonPublic | BindingFlags.Instance);
