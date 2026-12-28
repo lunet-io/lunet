@@ -3,14 +3,19 @@
 // See the license.txt file in the project root for more information.
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Lunet.Core;
+using XenoAtom.Logging;
 
 namespace Lunet.Tests.Infrastructure;
 
 internal sealed class PhysicalLunetAppTestContext : IDisposable
 {
+    private readonly ConcurrentQueue<(LogLevel Level, string Message)> _logs = new();
+
     public PhysicalLunetAppTestContext()
     {
         RootDirectory = Path.Combine(Path.GetTempPath(), $"lunet-app-tests-{Guid.NewGuid():N}");
@@ -18,6 +23,10 @@ internal sealed class PhysicalLunetAppTestContext : IDisposable
     }
 
     public string RootDirectory { get; }
+
+    public IReadOnlyList<(LogLevel Level, string Message)> Logs => _logs.ToArray();
+
+    public bool HasErrors { get; private set; }
 
     public string GetAbsolutePath(string path)
     {
@@ -55,8 +64,12 @@ internal sealed class PhysicalLunetAppTestContext : IDisposable
 
     public async Task<int> RunAsync(params string[] args)
     {
-        var app = new LunetApp(new SiteConfiguration(new SiteLoggerFactory(defaultConsole: false)));
-        return await app.RunAsync(args);
+        var loggerFactory = new SiteLoggerFactory(defaultConsole: false);
+        loggerFactory.MessageLogged += (level, message) => _logs.Enqueue((level, message));
+        var app = new LunetApp(new SiteConfiguration(loggerFactory));
+        var exitCode = await app.RunAsync(args);
+        HasErrors = loggerFactory.HasErrors;
+        return exitCode;
     }
 
     public void Dispose()

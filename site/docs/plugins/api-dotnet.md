@@ -173,10 +173,11 @@ Markdown:
 See [NuGetVersion](xref:NuGet.Versioning.NuGetVersion).
 ```
 
-DocFX-style inline:
+DocFX-style inline (long and short forms):
 
 ```markdown
 <xref href="NuGet.Versioning.NuGetVersion"></xref>
+<xref:NuGet.Versioning.NuGetVersion>
 ```
 
 Scriban:
@@ -220,7 +221,9 @@ Namespace summary from Markdown.
 Longer namespace remarks from Markdown.
 ```
 
-The `uid` can target a namespace, type, or member. Content is merged into the generated model before rendering pages.
+The `uid` can target a namespace, type, or member (trailing YAML comments like `uid: MyCompany.MyProduct # shared` are ignored). Content is merged into the generated model before rendering pages.
+
+When multiple projects share a namespace, `summary`, `remarks`, and `example` are each taken from the first project that provides one. If two projects provide different values for the same section, Lunet keeps the first one and logs a warning naming both projects. On namespace pages, `remarks` are rendered above the type lists.
 
 ## Example in this repository
 

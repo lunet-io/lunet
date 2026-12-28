@@ -624,10 +624,17 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         ApiDotNetObject.Clear();
 
         var namespaces = new Dictionary<string, ScriptObject>();
+        var namespaceDocSources = new Dictionary<string, NamespaceDocSources>(StringComparer.Ordinal);
             
         foreach (var project in Projects)
         {
             if (project.Api == null) continue;
+
+            var projectLabel = project.Api.GetSafeValue<string>("name");
+            if (string.IsNullOrWhiteSpace(projectLabel))
+            {
+                projectLabel = project.Name;
+            }
 
             var objects = project.Api.GetSafeValue<ScriptArray>("items");
 
@@ -635,7 +642,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             {
                 foreach (var obj in EnumerateScriptObjects(entryItemsAndReferences.GetSafeValue<ScriptArray>("items")))
                 {
-                    ProcessItem(obj, namespaces);
+                    ProcessItem(obj, projectLabel, namespaces, namespaceDocSources);
                 }
 
                 foreach (var obj in EnumerateScriptObjects(entryItemsAndReferences.GetSafeValue<ScriptArray>("references")))
@@ -658,7 +665,16 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         ApiDotNetObject.Namespaces.AddRange(namespaces.OrderBy(x => x.Key).Select(x => x.Value));
     }
 
-    private void ProcessItem(ScriptObject obj, Dictionary<string, ScriptObject> namespaces)
+    private sealed class NamespaceDocSources
+    {
+        public string? SummaryProject { get; set; }
+
+        public string? RemarksProject { get; set; }
+
+        public string? ExampleProject { get; set; }
+    }
+
+    private void ProcessItem(ScriptObject obj, string projectLabel, Dictionary<string, ScriptObject> namespaces, Dictionary<string, NamespaceDocSources> namespaceDocSources)
     {
         var uid = obj.GetSafeValue<string>("uid");
         if (string.IsNullOrWhiteSpace(uid))
@@ -679,16 +695,25 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 nsScriptObject.Add("name", obj["name"]);
                 nsScriptObject.Add("nameWithType", obj["nameWithType"]);
                 nsScriptObject.Add("fullName", obj["fullName"]);
-                nsScriptObject.Add("summary", obj["summary"]);
-                nsScriptObject.Add("remarks", obj["remarks"]);
-                nsScriptObject.Add("example", obj["example"]);
+                nsScriptObject.Add("summary", null);
+                nsScriptObject.Add("remarks", null);
+                nsScriptObject.Add("example", null);
                 nsScriptObject.Add("type", obj["type"]);
                 nsScriptObject.Add("children", new ScriptArray());
                 nsScriptObject.Add("assemblies", new ScriptArray());
                 nsScriptObject.Add("langs", new ScriptArray());
-                // TODO: merge summary/remarks/example...
                 ApiDotNetObject.Objects[uid] = nsScriptObject;
             }
+
+            if (!namespaceDocSources.TryGetValue(uid, out var docSources))
+            {
+                docSources = new NamespaceDocSources();
+                namespaceDocSources.Add(uid, docSources);
+            }
+
+            MergeNamespaceDocText(nsScriptObject, obj, uid, "summary", projectLabel, docSources.SummaryProject, p => docSources.SummaryProject = p);
+            MergeNamespaceDocText(nsScriptObject, obj, uid, "remarks", projectLabel, docSources.RemarksProject, p => docSources.RemarksProject = p);
+            MergeNamespaceDocExamples(nsScriptObject, obj, uid, projectLabel, docSources);
 
             // Merge child types
             var nsChildren = GetOrCreateScriptArray(nsScriptObject, "children");
@@ -721,6 +746,70 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             }
 
             ApiDotNetObject.Objects[uid] = obj;
+        }
+    }
+
+    private void MergeNamespaceDocText(
+        ScriptObject target,
+        ScriptObject source,
+        string uid,
+        string fieldName,
+        string incomingProject,
+        string? existingProject,
+        Action<string> setProject)
+    {
+        var incoming = source.GetSafeValue<string>(fieldName);
+        if (string.IsNullOrWhiteSpace(incoming))
+        {
+            return;
+        }
+
+        var existing = target.GetSafeValue<string>(fieldName);
+        if (string.IsNullOrWhiteSpace(existing))
+        {
+            target[fieldName] = incoming;
+            setProject(incomingProject);
+            return;
+        }
+
+        if (!string.Equals(existing.Trim(), incoming.Trim(), StringComparison.Ordinal))
+        {
+            Site.Warning($"Conflicting {fieldName} for namespace `{uid}` between `{existingProject ?? "unknown"}` and `{incomingProject}`. Keeping the one from `{existingProject ?? "unknown"}`.");
+        }
+    }
+
+    private void MergeNamespaceDocExamples(
+        ScriptObject target,
+        ScriptObject source,
+        string uid,
+        string incomingProject,
+        NamespaceDocSources docSources)
+    {
+        var incomingArray = source.GetSafeValue<ScriptArray>("example");
+        var incomingExamples = EnumerateStrings(incomingArray)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .ToList();
+        if (incomingExamples.Count == 0)
+        {
+            return;
+        }
+
+        var existingArray = target.GetSafeValue<ScriptArray>("example");
+        var existingExamples = EnumerateStrings(existingArray)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .ToList();
+        if (existingExamples.Count == 0)
+        {
+            target["example"] = incomingArray;
+            docSources.ExampleProject = incomingProject;
+            return;
+        }
+
+        if (!existingExamples.SequenceEqual(incomingExamples, StringComparer.Ordinal))
+        {
+            Site.Warning($"Conflicting example for namespace `{uid}` between `{docSources.ExampleProject ?? "unknown"}` and `{incomingProject}`. Keeping the one from `{docSources.ExampleProject ?? "unknown"}`.");
         }
     }
 

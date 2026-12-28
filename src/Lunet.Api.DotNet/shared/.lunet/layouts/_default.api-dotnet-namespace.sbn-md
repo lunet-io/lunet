@@ -5,6 +5,11 @@ layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 {{~ $members_class = site.api.dotnet.members_class ?? site.api.dotnet.table_class ?? "api-dotnet-members list-group list-group-flush" }}
 # {{ namespace.name }} Namespace
 {{ api_dotnet_resolve_xrefs namespace.summary }}
+{{~ if namespace.remarks ~}}
+
+## Remarks
+{{ api_dotnet_resolve_xrefs namespace.remarks }}
+{{~ end ~}}
 
 {{~ $has_any_types = (namespace.classes && namespace.classes.size > 0) || (namespace.structs && namespace.structs.size > 0) || (namespace.interfaces && namespace.interfaces.size > 0) || (namespace.enums && namespace.enums.size > 0) || (namespace.delegates && namespace.delegates.size > 0) ~}}
 {{~ if $has_any_types ~}}
@@ -39,10 +44,6 @@ layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 {{ api_dotnet_members_render namespace "interfaces" "Interfaces" $members_class }}
 {{ api_dotnet_members_render namespace "enums" "Enums" $members_class }}
 {{ api_dotnet_members_render namespace "delegates" "Delegates" $members_class }}
-{{~ end ~}}
-{{~ if namespace.remarks ~}}
-## Remarks
-{{ api_dotnet_resolve_xrefs namespace.remarks }}
 {{~ end ~}}
 {{~ if namespace.example && namespace.example.size > 0 ~}}
 

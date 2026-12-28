@@ -368,10 +368,13 @@ namespace Lunet.Api.DotNet.Extractor
                     case ParseExtraDocState.InFrontMatter:
                         if (line.StartsWith("uid:") && item == null)
                         {
-                            var uid = line.Substring("uid:".Length).Trim();
-                            item = new MetadataItem { Name = uid, IsExtraDoc = true, ExtraDocFilePath = file.Path };
-                            items ??= new List<MetadataItem>();
-                            items.Add(item);
+                            var uid = ParseUidValue(line.Substring("uid:".Length));
+                            if (!string.IsNullOrEmpty(uid))
+                            {
+                                item = new MetadataItem { Name = uid, IsExtraDoc = true, ExtraDocFilePath = file.Path };
+                                items ??= new List<MetadataItem>();
+                                items.Add(item);
+                            }
                         }
                         break;
                     case ParseExtraDocState.InDoc:
@@ -401,6 +404,61 @@ namespace Lunet.Api.DotNet.Extractor
             }
 
             return items;
+        }
+
+        private static string ParseUidValue(string rawValue)
+        {
+            if (string.IsNullOrWhiteSpace(rawValue))
+            {
+                return string.Empty;
+            }
+
+            var value = rawValue.TrimStart();
+            if (value.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            var quote = value[0];
+            if (quote == '"' || quote == '\'')
+            {
+                var builder = new StringBuilder(value.Length);
+                for (var i = 1; i < value.Length; i++)
+                {
+                    var c = value[i];
+                    if (quote == '"' && c == '\\' && i + 1 < value.Length)
+                    {
+                        builder.Append(value[++i]);
+                        continue;
+                    }
+
+                    if (quote == '\'' && c == '\'' && i + 1 < value.Length && value[i + 1] == '\'')
+                    {
+                        builder.Append('\'');
+                        i++;
+                        continue;
+                    }
+
+                    if (c == quote)
+                    {
+                        return builder.ToString().Trim();
+                    }
+
+                    builder.Append(c);
+                }
+
+                return builder.ToString().Trim();
+            }
+
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] == '#' && (i == 0 || char.IsWhiteSpace(value[i - 1])))
+                {
+                    return value.Substring(0, i).Trim();
+                }
+            }
+
+            return value.Trim();
         }
 
         private void ProcessSection(string name, StringBuilder builder, MetadataItem item)

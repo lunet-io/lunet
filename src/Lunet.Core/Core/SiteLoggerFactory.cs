@@ -37,6 +37,11 @@ public sealed class SiteLoggerFactory : IDisposable
     }
 
     public bool HasErrors { get; private set; }
+
+    /// <summary>
+    /// Occurs when a message is logged through a logger created by this factory.
+    /// </summary>
+    public event Action<LogLevel, string>? MessageLogged;
     
     public Func<string, LogLevel, bool>? LogFilter { get; set; }
 
@@ -52,12 +57,14 @@ public sealed class SiteLoggerFactory : IDisposable
         return filter is null || filter(category, level);
     }
 
-    internal void NotifyLogged(LogLevel level)
+    internal void NotifyLogged(LogLevel level, string message)
     {
         if (level is LogLevel.Error or LogLevel.Fatal)
         {
             HasErrors = true;
         }
+
+        MessageLogged?.Invoke(level, message);
     }
 
     public void Dispose()
@@ -122,6 +129,6 @@ public sealed class SiteLogger
                 break;
         }
 
-        _factory.NotifyLogged(level);
+        _factory.NotifyLogged(level, message);
     }
 }

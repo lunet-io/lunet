@@ -112,6 +112,41 @@ yes example{x} 2
         StringAssert.Contains("Invalid YAML frontmatter `---` at line: 1 not being closed", diagnostics[0].ToString());
     }
 
+    [Test]
+    public void TestParserStripsYamlCommentFromUidAndPreservesCtorHash()
+    {
+        var (items, diagnostics) = ParseExtraDoc("path.md", """
+            ---
+            uid: My.Namespace # shared namespace docs
+            ---
+            # Summary
+            Namespace summary
+            ---
+            uid: My.Namespace.Widget.#ctor # constructor docs
+            ---
+            # Summary
+            Constructor summary
+            ---
+            uid: My.Namespace.Widget.#cctor
+            ---
+            # Summary
+            Static ctor summary
+            ---
+            uid: "My.Namespace.Quoted" # quoted uid
+            ---
+            # Summary
+            Quoted summary
+            """);
+
+        Assert.NotNull(items);
+        Assert.IsEmpty(diagnostics);
+        Assert.AreEqual(4, items.Count);
+        Assert.AreEqual("My.Namespace", items[0].Name);
+        Assert.AreEqual("My.Namespace.Widget.#ctor", items[1].Name);
+        Assert.AreEqual("My.Namespace.Widget.#cctor", items[2].Name);
+        Assert.AreEqual("My.Namespace.Quoted", items[3].Name);
+    }
+
     private static (List<MetadataItem> items, List<Diagnostic> reports) ParseExtraDoc(string path, string text)
     {
         var analyzer = new ExtractorAnalyzer();

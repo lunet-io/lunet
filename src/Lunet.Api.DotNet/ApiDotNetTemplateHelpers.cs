@@ -124,6 +124,40 @@ internal sealed class ApiDotNetTemplateHelpers
                 result.Append(text, position, xrefStart - position);
             }
 
+            var afterPrefixIndex = xrefStart + XRefOpenTag.Length;
+            if (afterPrefixIndex >= text.Length)
+            {
+                result.Append(text, xrefStart, text.Length - xrefStart);
+                break;
+            }
+
+            var nextChar = text[afterPrefixIndex];
+            if (nextChar == ':')
+            {
+                var shortEnd = text.IndexOf('>', afterPrefixIndex + 1);
+                if (shortEnd < 0)
+                {
+                    result.Append(text, xrefStart, text.Length - xrefStart);
+                    break;
+                }
+
+                var shortTarget = text.Substring(afterPrefixIndex + 1, shortEnd - afterPrefixIndex - 1).Trim();
+                if (shortTarget.Length > 0)
+                {
+                    result.Append(ResolveShortXRef(shortTarget, useFullName));
+                }
+
+                position = shortEnd + 1;
+                continue;
+            }
+
+            if (!char.IsWhiteSpace(nextChar) && nextChar != '>' && nextChar != '/')
+            {
+                result.Append(XRefOpenTag);
+                position = afterPrefixIndex;
+                continue;
+            }
+
             var tagEnd = text.IndexOf('>', xrefStart);
             if (tagEnd < 0)
             {
@@ -168,6 +202,84 @@ internal sealed class ApiDotNetTemplateHelpers
         }
 
         return result.ToString();
+    }
+
+    private string ResolveShortXRef(string shortTarget, bool defaultUseFullName)
+    {
+        var rawUid = shortTarget;
+        var useFullName = defaultUseFullName;
+        string? customText = null;
+
+        var queryIndex = shortTarget.IndexOf('?');
+        if (queryIndex >= 0)
+        {
+            rawUid = shortTarget.Substring(0, queryIndex).Trim();
+            var query = shortTarget.Substring(queryIndex + 1);
+            foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eqIndex = part.IndexOf('=');
+                if (eqIndex <= 0)
+                {
+                    continue;
+                }
+
+                var key = part.Substring(0, eqIndex).Trim();
+                var value = UnescapeXRefSegment(part.Substring(eqIndex + 1).Trim());
+                if (key.Equals("displayProperty", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (value.Equals("fullName", StringComparison.OrdinalIgnoreCase) ||
+                        value.Equals("nameWithType", StringComparison.OrdinalIgnoreCase))
+                    {
+                        useFullName = true;
+                    }
+                    else if (value.Equals("name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        useFullName = false;
+                    }
+                }
+                else if (key.Equals("text", StringComparison.OrdinalIgnoreCase) && value.Length > 0)
+                {
+                    customText = value;
+                }
+            }
+        }
+
+        var uid = UnescapeXRefSegment(rawUid);
+        if (uid.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (customText is not null)
+        {
+            if (TryResolveXRef(uid, useFullName, out _, out var resolvedUrl) ||
+                TryResolveConfiguredExternalXRef(uid, useFullName, out _, out resolvedUrl))
+            {
+                return $"<a href=\"{HtmlEscape(resolvedUrl)}\">{HtmlEscape(customText)}</a>";
+            }
+
+            _site.Warning($"Unable to find xref for {uid}");
+            return HtmlEscape(customText);
+        }
+
+        return XRefToHtmlLink(uid, useFullName, warnIfNotResolved: true);
+    }
+
+    private static string UnescapeXRefSegment(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.IndexOf('%') < 0)
+        {
+            return value;
+        }
+
+        try
+        {
+            return Uri.UnescapeDataString(value);
+        }
+        catch
+        {
+            return value;
+        }
     }
 
     public string ApiDotNetXRefAttr(string? tag, string? attrName)
