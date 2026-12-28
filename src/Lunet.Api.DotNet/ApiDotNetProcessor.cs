@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text.RegularExpressions;
 using Scriban.Functions;
 using Zio;
@@ -740,6 +741,11 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         }
         else
         {
+            if (string.IsNullOrWhiteSpace(GetPrimaryAssemblyName(obj)) && !string.IsNullOrWhiteSpace(projectLabel))
+            {
+                GetOrCreateScriptArray(obj, "assemblies").Add(projectLabel);
+            }
+
             if (ApiDotNetObject.Objects.TryGetValue(uid, out var existingValue) && existingValue is ScriptObject existingObj)
             {
                 var existingAssembly = GetPrimaryAssemblyName(existingObj);
@@ -955,12 +961,15 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 continue;
             }
 
-            var summary = !string.IsNullOrWhiteSpace(project.Summary)
-                ? project.Summary.Trim()
-                : project.Api.GetSafeValue<string>("description")?.Trim();
-            if (string.IsNullOrWhiteSpace(summary))
+            string? summary;
+            if (!string.IsNullOrWhiteSpace(project.Summary))
             {
-                summary = null;
+                summary = project.Summary.Trim();
+            }
+            else
+            {
+                var rawDescription = project.Api.GetSafeValue<string>("description")?.Trim();
+                summary = string.IsNullOrWhiteSpace(rawDescription) ? null : WebUtility.HtmlEncode(rawDescription);
             }
 
             if (!assemblyOrder.ContainsKey(assemblyName))
@@ -1156,32 +1165,12 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
 
     private void PopulateAssemblyUrls(IReadOnlyDictionary<string, DynamicContentObject> pagesByUid)
     {
-        var summaryByAssembly = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var project in Projects)
-        {
-            var assemblyName = project.Api?.GetSafeValue<string>("name");
-            if (string.IsNullOrWhiteSpace(assemblyName))
-            {
-                assemblyName = project.Name;
-            }
-
-            if (!string.IsNullOrWhiteSpace(assemblyName) && !string.IsNullOrWhiteSpace(project.Summary))
-            {
-                summaryByAssembly[assemblyName] = project.Summary.Trim();
-            }
-        }
-
         foreach (var assemblyObj in ApiDotNetObject.Assemblies)
         {
             var assemblyName = assemblyObj.GetSafeValue<string>("name");
             if (string.IsNullOrWhiteSpace(assemblyName))
             {
                 continue;
-            }
-
-            if (summaryByAssembly.TryGetValue(assemblyName, out var configuredSummary))
-            {
-                assemblyObj["summary"] = configuredSummary;
             }
 
             var namespaces = assemblyObj.GetSafeValue<ScriptArray<ScriptObject>>("namespaces");

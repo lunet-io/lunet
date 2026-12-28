@@ -57,8 +57,11 @@ public class TestApiDotNetMultiAssembly
 
         // Configured summary in config.scriban
         StringAssert.Contains("Primitive value types from config.", html);
-        // Fallback to <Description> from csproj
-        StringAssert.Contains("Core drawing types from project description.", html);
+        // Fallback to <Description> from csproj (preserves #, ;, newline, and HTML-encodes <T> & co)
+        var rawStartHtml = File.ReadAllText(Path.Combine(_outputRoot, "api/index.html"));
+        StringAssert.Contains("Fast C# parser; helpers for List&lt;T&gt; &amp; co.", rawStartHtml);
+        StringAssert.Contains("Second line of description.", rawStartHtml);
+        StringAssert.DoesNotContain("List<T>", rawStartHtml);
 
         // Links: shared namespace links to assembly group anchor, single-assembly namespace links to namespace page directly
         StringAssert.Contains("href=\"/api/MultiAsm/#multiasm-primitives\"", html);
@@ -82,7 +85,10 @@ public class TestApiDotNetMultiAssembly
 
         // Summaries shown under assembly headings
         StringAssert.Contains("Primitive value types from config.", html);
-        StringAssert.Contains("Core drawing types from project description.", html);
+        var rawNsHtml = File.ReadAllText(Path.Combine(_outputRoot, $"api/{UidHelper.Handleize("MultiAsm")}/index.html"));
+        StringAssert.Contains("Fast C# parser; helpers for List&lt;T&gt; &amp; co.", rawNsHtml);
+        StringAssert.Contains("Second line of description.", rawNsHtml);
+        StringAssert.DoesNotContain("List<T>", rawNsHtml);
 
         // Unique h3 anchors per assembly group
         StringAssert.Contains("<h3 id=\"multiasm-primitives-structs\">Structs <span class=\"api-dotnet-count\">(2)</span></h3>", html);
@@ -307,7 +313,8 @@ public class TestApiDotNetMultiAssembly
                 <TargetFramework>net10.0</TargetFramework>
                 <Nullable>enable</Nullable>
                 <GenerateDocumentationFile>true</GenerateDocumentationFile>
-                <Description>Core drawing types from project description.</Description>
+                <Description>Fast C# parser; helpers for List&lt;T&gt; &amp; co.
+                Second line of description.</Description>
               </PropertyGroup>
             </Project>
             """);

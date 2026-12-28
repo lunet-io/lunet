@@ -159,7 +159,7 @@ namespace Lunet.Api.DotNet.Extractor
                 var assemblyViewModel = new AssemblyViewModel()
                 {
                     Name = context.Compilation.AssemblyName,
-                    Description = GetAssemblyDescription(context, compilation),
+                    Description = GetAssemblyDescription(compilation),
                     Items = model.Members
                         .Where(x => x.Type != MemberType.Default)
                         .Select(x => x.ToPageViewModel())
@@ -587,14 +587,8 @@ namespace Lunet.Api.DotNet.Extractor
             }
         }
 
-        private static string GetAssemblyDescription(CompilationAnalysisContext context, Compilation compilation)
+        private static string GetAssemblyDescription(Compilation compilation)
         {
-            if (context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.description", out var description) &&
-                !string.IsNullOrWhiteSpace(description))
-            {
-                return description.Trim();
-            }
-
             foreach (var attribute in compilation.Assembly.GetAttributes())
             {
                 if (attribute.AttributeClass?.Name == "AssemblyDescriptionAttribute" &&
