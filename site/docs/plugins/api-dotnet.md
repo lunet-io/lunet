@@ -62,6 +62,7 @@ Project entry object:
 |---|---|---|---|
 | `name` | string | no | Logical project name (cache id). Defaults to project filename |
 | `path` | string | yes | Path to a `.csproj` (or glob pattern) |
+| `summary` | string | no | Optional short description of the assembly shown on the API start page and shared namespace pages. Falls back to the project's MSBuild `<Description>` when omitted |
 | `properties` | object | no | Per-project MSBuild properties (override `api.dotnet.properties`) |
 | `references` | array<string> / string | no | Per-project referenced assemblies to include |
 
@@ -111,6 +112,7 @@ By default, generated API lists use Bootstrap table classes (`.table`, `.table-s
 
 - root (`menu_title`)
 - namespaces
+- assembly folders (only when a namespace contains types from more than one assembly)
 - namespace members (types)
 - type member groups (constructors, fields, properties, methods, events, operators, extensions, explicit interface implementations)
 - actual member pages inside each group
@@ -142,13 +144,18 @@ This makes API navigation work without creating a dedicated `api/menu.yml`.
 
 Root API page (`api-dotnet`):
 
+- `api.assemblies` -> ordered list of assembly objects (in the order of `projects`), each with `name`, `summary`, `url`, `anchor`, `namespaces`, and `types`
 - `api.namespaces` -> namespace objects
 - `api.objects` -> UID -> API object map
 - `api.references` -> UID -> reference object map
 
+When `api.assemblies` has more than one assembly, the default root layout lists the assemblies (with their summaries and links) above the namespaces. When a site has only one assembly, the start page lists only the namespaces.
+
 Namespace page (`api-dotnet-namespace`) variable:
 
-- `namespace` (`uid`, `name`, `summary`, `remarks`, `classes`, `structs`, `interfaces`, `enums`, `delegates`)
+- `namespace` (`uid`, `name`, `summary`, `remarks`, `assemblies`, `assembly_groups`, `classes`, `structs`, `interfaces`, `enums`, `delegates`)
+
+`namespace.assemblies` contains the deduplicated assembly names in `projects` order. When a namespace has types from more than one assembly, the default namespace layout groups types under each assembly's heading (with unique heading anchors so the start page and menu can link directly to each assembly group). Single-assembly namespaces keep the flat type-kind layout.
 
 Member page (`api-dotnet-member`) variable:
 
@@ -220,7 +227,7 @@ The `uid` can target a namespace, type, or member. Content is merged into the ge
 The Lunet docs site uses:
 
 - `site/config.scriban` -> `api.dotnet` configuration (enabled only when `environment == "dev"`)
-- `src/Lunet.ApiExample/Lunet.ApiExample.csproj` -> local sample project rendered under `/api`
+- `src/Lunet.ApiExample.Primitives/Lunet.ApiExample.Primitives.csproj` and `src/Lunet.ApiExample/Lunet.ApiExample.csproj` -> local multi-assembly sample projects rendered under `/api` (sharing the `Lunet.ApiExample` namespace)
 - `src/Lunet.ApiExample/apidocs/*.md` -> namespace summary/remarks merged from Markdown (`Lunet.ApiExample`, `Lunet.ApiExample.Advanced`, `Lunet.ApiExample.Http`)
 - sample API includes multiple namespaces and broad modern C# surface (C# 9-14 style features: records, required/init members, primary constructors, checked operators, unsigned right shift, ref/scoped APIs, static abstract interface members, `allows ref struct`, extension members, native/function pointer signatures)
 

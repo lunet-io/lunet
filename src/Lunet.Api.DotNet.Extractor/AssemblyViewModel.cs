@@ -15,6 +15,8 @@ namespace Lunet.Api.DotNet.Extractor
         [JsonProperty("name")]
         public string Name { get; set; } = string.Empty;
 
+        [JsonProperty("description")]
+        public string Description { get; set; }
 
         [JsonProperty("items")]
         public List<PageViewModel> Items { get; set; } = new List<PageViewModel>();

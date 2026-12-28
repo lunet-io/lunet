@@ -18,11 +18,28 @@ layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 </div>
 {{~ end ~}}
 
+{{~ if namespace.assembly_groups && namespace.assembly_groups.size > 1 ~}}
+{{~ for $group in namespace.assembly_groups ~}}
+
+<h2 id="{{ $group.anchor }}">{{ html.escape $group.name }}</h2>
+{{~ if $group.summary && $group.summary != "" ~}}
+
+{{ api_dotnet_resolve_xrefs $group.summary }}
+{{~ end ~}}
+
+{{ api_dotnet_members_render $group "classes" "Classes" $members_class 3 $group.anchor }}
+{{ api_dotnet_members_render $group "structs" "Structs" $members_class 3 $group.anchor }}
+{{ api_dotnet_members_render $group "interfaces" "Interfaces" $members_class 3 $group.anchor }}
+{{ api_dotnet_members_render $group "enums" "Enums" $members_class 3 $group.anchor }}
+{{ api_dotnet_members_render $group "delegates" "Delegates" $members_class 3 $group.anchor }}
+{{~ end ~}}
+{{~ else ~}}
 {{ api_dotnet_members_render namespace "classes" "Classes" $members_class }}
 {{ api_dotnet_members_render namespace "structs" "Structs" $members_class }}
 {{ api_dotnet_members_render namespace "interfaces" "Interfaces" $members_class }}
 {{ api_dotnet_members_render namespace "enums" "Enums" $members_class }}
 {{ api_dotnet_members_render namespace "delegates" "Delegates" $members_class }}
+{{~ end ~}}
 {{~ if namespace.remarks ~}}
 ## Remarks
 {{ api_dotnet_resolve_xrefs namespace.remarks }}

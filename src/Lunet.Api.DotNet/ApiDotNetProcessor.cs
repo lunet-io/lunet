@@ -193,6 +193,8 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             }
         }
 
+        PopulateAssemblyUrls(pagesByUid);
+
         // Create the root page
         DynamicContentObject apiRootPage;
         {
@@ -317,6 +319,13 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 return;
             }
 
+            if (GetTypeFromModel(parentObject) == "Namespace" &&
+                parentObject.GetSafeValue<ScriptArray<ScriptObject>>("assembly_groups") is { Count: > 1 } assemblyGroups)
+            {
+                BuildGeneratedNamespaceAssemblyGroups(parentMenu, assemblyGroups, childEntries, pagesByUid, recursionGuard, menuPlugin);
+                return;
+            }
+
             parentMenu.Folder = true;
             foreach (var childObject in childEntries
                          .OrderBy(x => GetMenuSortOrder(GetTypeFromModel(x)))
@@ -367,6 +376,74 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         }
 
         return childEntries;
+    }
+
+    private void BuildGeneratedNamespaceAssemblyGroups(
+        MenuObject parentMenu,
+        ScriptArray<ScriptObject> assemblyGroups,
+        IReadOnlyList<ScriptObject> childEntries,
+        IReadOnlyDictionary<string, DynamicContentObject> pagesByUid,
+        HashSet<string> recursionGuard,
+        MenuPlugin menuPlugin)
+    {
+        var childrenByAssembly = new Dictionary<string, List<ScriptObject>>(StringComparer.Ordinal);
+        foreach (var child in childEntries)
+        {
+            var assemblyName = GetPrimaryAssemblyName(child);
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            if (!childrenByAssembly.TryGetValue(assemblyName, out var list))
+            {
+                list = new List<ScriptObject>();
+                childrenByAssembly.Add(assemblyName, list);
+            }
+
+            list.Add(child);
+        }
+
+        parentMenu.Folder = childrenByAssembly.Count > 0;
+
+        foreach (var group in assemblyGroups)
+        {
+            var assemblyName = group.GetSafeValue<string>("name");
+            if (string.IsNullOrWhiteSpace(assemblyName) || !childrenByAssembly.TryGetValue(assemblyName, out var assemblyTypes) || assemblyTypes.Count == 0)
+            {
+                continue;
+            }
+
+            var anchor = group.GetSafeValue<string>("anchor");
+            if (string.IsNullOrWhiteSpace(anchor))
+            {
+                anchor = ApiDotNetTemplateHelpers.Handleize(assemblyName);
+            }
+
+            var assemblyMenu = new MenuObject
+            {
+                Parent = parentMenu,
+                Title = assemblyName,
+                Folder = true,
+                Generated = true,
+                Pre = GetMenuIconMarkup("Assembly"),
+                Url = GetGeneratedAnchorUrl(parentMenu, anchor),
+            };
+            parentMenu.Children.Add(assemblyMenu);
+
+            foreach (var childObject in assemblyTypes
+                         .OrderBy(x => GetMenuSortOrder(GetTypeFromModel(x)))
+                         .ThenBy(x => x.GetSafeValue<string>("name"), StringComparer.OrdinalIgnoreCase))
+            {
+                var childMenu = CreateGeneratedMenuItem(assemblyMenu, childObject, pagesByUid, menuPlugin);
+                if (childMenu is null)
+                {
+                    continue;
+                }
+
+                BuildGeneratedMenuChildren(childMenu, childObject, pagesByUid, recursionGuard, menuPlugin);
+            }
+        }
     }
 
     private void BuildGeneratedTypeMemberGroups(
@@ -483,13 +560,18 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
 
     private static string? GetGeneratedTypeMemberGroupUrl(MenuObject parentMenu, string title)
     {
+        var anchor = StringFunctions.Handleize(title);
+        return GetGeneratedAnchorUrl(parentMenu, anchor);
+    }
+
+    private static string? GetGeneratedAnchorUrl(MenuObject parentMenu, string? anchor)
+    {
         var pageUrl = parentMenu.Page?.Url;
         if (string.IsNullOrWhiteSpace(pageUrl))
         {
             return null;
         }
 
-        var anchor = StringFunctions.Handleize(title);
         return string.IsNullOrWhiteSpace(anchor) ? pageUrl : $"{pageUrl}#{anchor}";
     }
 
@@ -498,6 +580,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         var icon = kind switch
         {
             "Api" => "bi-braces-asterisk",
+            "Assembly" => "bi-box-seam",
             "Namespace" => "bi-diagram-3",
             "Class" => "bi-box",
             "Struct" => "bi-boxes",
@@ -613,7 +696,14 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             nsChildren.Clear();
             nsChildren.AddRange(nsChildrenConcat);
 
-            GetOrCreateScriptArray(nsScriptObject, "assemblies").AddRange(EnumerateStrings(obj.GetSafeValue<ScriptArray>("assemblies")));
+            var nsAssemblies = GetOrCreateScriptArray(nsScriptObject, "assemblies");
+            foreach (var assembly in EnumerateStrings(obj.GetSafeValue<ScriptArray>("assemblies")))
+            {
+                if (!string.IsNullOrWhiteSpace(assembly) && !nsAssemblies.Contains(assembly))
+                {
+                    nsAssemblies.Add(assembly);
+                }
+            }
             var langs = GetOrCreateScriptArray(nsScriptObject, "langs");
             foreach (var lang in EnumerateStrings(obj.GetSafeValue<ScriptArray>("langs")))
             {
@@ -693,6 +783,302 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         }
 
         // TODO: order extension methods by name
+
+        BuildAssembliesAndNamespaceGroups();
+    }
+
+    private void BuildAssembliesAndNamespaceGroups()
+    {
+        var orderedAssemblyNames = new List<string>();
+        var assemblyOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+        var assemblySummary = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var project in Projects)
+        {
+            if (project.Api is null)
+            {
+                continue;
+            }
+
+            var assemblyName = project.Api.GetSafeValue<string>("name");
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                assemblyName = project.Name;
+            }
+
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            var summary = !string.IsNullOrWhiteSpace(project.Summary)
+                ? project.Summary.Trim()
+                : project.Api.GetSafeValue<string>("description")?.Trim();
+            if (string.IsNullOrWhiteSpace(summary))
+            {
+                summary = null;
+            }
+
+            if (!assemblyOrder.ContainsKey(assemblyName))
+            {
+                assemblyOrder[assemblyName] = orderedAssemblyNames.Count;
+                orderedAssemblyNames.Add(assemblyName);
+                assemblySummary[assemblyName] = summary;
+            }
+            else if (assemblySummary[assemblyName] is null && summary is not null)
+            {
+                assemblySummary[assemblyName] = summary;
+            }
+        }
+
+        // Discover any additional assemblies (e.g. via api.dotnet.references) not listed directly in projects.
+        var extraAssemblies = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ns in ApiDotNetObject.Namespaces)
+        {
+            foreach (var assemblyName in EnumerateStrings(ns.GetSafeValue<ScriptArray>("assemblies")))
+            {
+                if (!string.IsNullOrWhiteSpace(assemblyName) && !assemblyOrder.ContainsKey(assemblyName))
+                {
+                    extraAssemblies.Add(assemblyName);
+                }
+            }
+
+            foreach (var commonMember in CommonNamespaceMembers)
+            {
+                if (ns[commonMember.name] is not ScriptObjectCollection types)
+                {
+                    continue;
+                }
+
+                foreach (var typeObj in types)
+                {
+                    var assemblyName = GetPrimaryAssemblyName(typeObj);
+                    if (!string.IsNullOrWhiteSpace(assemblyName) && !assemblyOrder.ContainsKey(assemblyName))
+                    {
+                        extraAssemblies.Add(assemblyName);
+                    }
+                }
+            }
+        }
+
+        foreach (var assemblyName in extraAssemblies)
+        {
+            assemblyOrder[assemblyName] = orderedAssemblyNames.Count;
+            orderedAssemblyNames.Add(assemblyName);
+            assemblySummary[assemblyName] = null;
+        }
+
+        int GetOrder(string name) => assemblyOrder.TryGetValue(name, out var order) ? order : int.MaxValue;
+
+        // Deduplicate & order namespace.assemblies and build namespace.assembly_groups
+        foreach (var ns in ApiDotNetObject.Namespaces)
+        {
+            var uniqueAssemblies = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var assemblyName in EnumerateStrings(ns.GetSafeValue<ScriptArray>("assemblies")))
+            {
+                if (!string.IsNullOrWhiteSpace(assemblyName))
+                {
+                    uniqueAssemblies.Add(assemblyName);
+                }
+            }
+
+            foreach (var commonMember in CommonNamespaceMembers)
+            {
+                if (ns[commonMember.name] is not ScriptObjectCollection types)
+                {
+                    continue;
+                }
+
+                foreach (var typeObj in types)
+                {
+                    var assemblyName = GetPrimaryAssemblyName(typeObj);
+                    if (!string.IsNullOrWhiteSpace(assemblyName))
+                    {
+                        uniqueAssemblies.Add(assemblyName);
+                    }
+                }
+            }
+
+            var orderedNsAssemblies = uniqueAssemblies
+                .OrderBy(GetOrder)
+                .ThenBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var nsAssemblies = GetOrCreateScriptArray(ns, "assemblies");
+            nsAssemblies.Clear();
+            nsAssemblies.AddRange(orderedNsAssemblies);
+
+            var assemblyGroups = new ScriptArray<ScriptObject>();
+            foreach (var assemblyName in orderedNsAssemblies)
+            {
+                var group = new ScriptObject
+                {
+                    ["name"] = assemblyName,
+                    ["anchor"] = ApiDotNetTemplateHelpers.Handleize(assemblyName),
+                    ["summary"] = assemblySummary.TryGetValue(assemblyName, out var summary) ? summary : null,
+                };
+
+                var hasTypes = false;
+                foreach (var commonMember in CommonNamespaceMembers)
+                {
+                    if (ns[commonMember.name] is not ScriptObjectCollection types)
+                    {
+                        continue;
+                    }
+
+                    ScriptArray<ScriptObject>? matchingTypes = null;
+                    foreach (var typeObj in types)
+                    {
+                        if (string.Equals(GetPrimaryAssemblyName(typeObj), assemblyName, StringComparison.Ordinal))
+                        {
+                            matchingTypes ??= new ScriptArray<ScriptObject>();
+                            matchingTypes.Add(typeObj);
+                        }
+                    }
+
+                    if (matchingTypes is not null)
+                    {
+                        group[commonMember.name] = matchingTypes;
+                        hasTypes = true;
+                    }
+                }
+
+                if (hasTypes)
+                {
+                    assemblyGroups.Add(group);
+                }
+            }
+
+            ns["assembly_groups"] = assemblyGroups;
+        }
+
+        // Build api.assemblies in the order of projects
+        ApiDotNetObject.Assemblies.Clear();
+        var typesByAssembly = new Dictionary<string, List<ScriptObject>>(StringComparer.Ordinal);
+        foreach (var objPair in ApiDotNetObject.Objects)
+        {
+            if (objPair.Value is not ScriptObject obj || !IsTypeDeclarationKind(GetTypeFromModel(obj)))
+            {
+                continue;
+            }
+
+            var assemblyName = GetPrimaryAssemblyName(obj);
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            if (!typesByAssembly.TryGetValue(assemblyName, out var list))
+            {
+                list = new List<ScriptObject>();
+                typesByAssembly.Add(assemblyName, list);
+            }
+
+            list.Add(obj);
+        }
+
+        foreach (var assemblyName in orderedAssemblyNames)
+        {
+            var assemblyNamespaces = new ScriptArray<ScriptObject>();
+            foreach (var ns in ApiDotNetObject.Namespaces)
+            {
+                if (EnumerateStrings(ns.GetSafeValue<ScriptArray>("assemblies")).Contains(assemblyName, StringComparer.Ordinal))
+                {
+                    assemblyNamespaces.Add(ns);
+                }
+            }
+
+            var assemblyTypes = new ScriptArray<ScriptObject>();
+            if (typesByAssembly.TryGetValue(assemblyName, out var rawTypes))
+            {
+                assemblyTypes.AddRange(rawTypes.OrderBy(
+                    x => x.GetSafeValue<string>("fullName") ?? x.GetSafeValue<string>("name") ?? x.GetSafeValue<string>("uid"),
+                    StringComparer.OrdinalIgnoreCase));
+            }
+
+            var assemblyObj = new ScriptObject
+            {
+                ["name"] = assemblyName,
+                ["type"] = "Assembly",
+                ["anchor"] = ApiDotNetTemplateHelpers.Handleize(assemblyName),
+                ["summary"] = assemblySummary.TryGetValue(assemblyName, out var summary) ? summary : null,
+                ["namespaces"] = assemblyNamespaces,
+                ["types"] = assemblyTypes,
+            };
+
+            ApiDotNetObject.Assemblies.Add(assemblyObj);
+        }
+    }
+
+    private void PopulateAssemblyUrls(IReadOnlyDictionary<string, DynamicContentObject> pagesByUid)
+    {
+        var summaryByAssembly = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var project in Projects)
+        {
+            var assemblyName = project.Api?.GetSafeValue<string>("name");
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                assemblyName = project.Name;
+            }
+
+            if (!string.IsNullOrWhiteSpace(assemblyName) && !string.IsNullOrWhiteSpace(project.Summary))
+            {
+                summaryByAssembly[assemblyName] = project.Summary.Trim();
+            }
+        }
+
+        foreach (var assemblyObj in ApiDotNetObject.Assemblies)
+        {
+            var assemblyName = assemblyObj.GetSafeValue<string>("name");
+            if (string.IsNullOrWhiteSpace(assemblyName))
+            {
+                continue;
+            }
+
+            if (summaryByAssembly.TryGetValue(assemblyName, out var configuredSummary))
+            {
+                assemblyObj["summary"] = configuredSummary;
+            }
+
+            var namespaces = assemblyObj.GetSafeValue<ScriptArray<ScriptObject>>("namespaces");
+            if (namespaces is null || namespaces.Count == 0)
+            {
+                assemblyObj["url"] = null;
+                continue;
+            }
+
+            var targetNamespace = namespaces.FirstOrDefault(ns =>
+                string.Equals(ns.GetSafeValue<string>("uid"), assemblyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ns.GetSafeValue<string>("name"), assemblyName, StringComparison.OrdinalIgnoreCase))
+                ?? namespaces[0];
+
+            var nsUid = targetNamespace.GetSafeValue<string>("uid");
+            if (string.IsNullOrWhiteSpace(nsUid) || !pagesByUid.TryGetValue(nsUid, out var nsPage) || string.IsNullOrWhiteSpace(nsPage.Url))
+            {
+                assemblyObj["url"] = null;
+                continue;
+            }
+
+            var groups = targetNamespace.GetSafeValue<ScriptArray<ScriptObject>>("assembly_groups");
+            if (groups is not null && groups.Count > 1)
+            {
+                var anchor = assemblyObj.GetSafeValue<string>("anchor");
+                if (string.IsNullOrWhiteSpace(anchor))
+                {
+                    anchor = ApiDotNetTemplateHelpers.Handleize(assemblyName);
+                }
+                assemblyObj["url"] = $"{nsPage.Url}#{anchor}";
+            }
+            else
+            {
+                assemblyObj["url"] = nsPage.Url;
+            }
+        }
+    }
+
+    private static string? GetPrimaryAssemblyName(ScriptObject obj)
+    {
+        return EnumerateStrings(obj.GetSafeValue<ScriptArray>("assemblies")).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
     }
 
     private static string? GetTypeFromModel(ScriptObject obj)
@@ -794,6 +1180,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
         foreach (var projectEntry in projects)
         {
             string? projectName = null;
+            string? projectSummary = null;
             var projectPath = projectEntry as string;
             ScriptObject? projectProperties = null;
             List<string>? projectIncludedReferences = null;
@@ -805,6 +1192,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 if (projectObject != null)
                 {
                     projectName = projectObject["name"] as string;
+                    projectSummary = projectObject["summary"] as string;
                     projectPath = projectObject["path"] as string;
                     projectProperties = projectObject["properties"] as ScriptObject;
                     projectIncludedReferences = ParseReferenceAssemblies(projectObject["references"], $"api.dotnet.projects[{projectName ?? projectPath}].references");
@@ -826,6 +1214,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 {
                     Name = projectName ?? Path.GetFileNameWithoutExtension(entryPath),
                     Path = entryPath,
+                    Summary = projectSummary,
                     Properties = projectProperties ?? new ScriptObject(),
                     IncludedReferenceAssemblies = includedReferences,
                 });
@@ -857,6 +1246,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                         {
                             Name = Path.GetFileNameWithoutExtension(entry),
                             Path = entry,
+                            Summary = projectSummary,
                             Properties = projectProperties ?? new ScriptObject(),
                             IncludedReferenceAssemblies = includedReferences,
                         });

@@ -44,7 +44,12 @@ if environment == "dev"
         }
         projects = [
             {
+                name: "Lunet.ApiExample.Primitives",
+                path: "../src/Lunet.ApiExample.Primitives/Lunet.ApiExample.Primitives.csproj"
+            },
+            {
                 name: "Lunet.ApiExample",
+                summary: "Main sample API surface covering services, HTTP endpoints, and modern C# features.",
                 path: "../src/Lunet.ApiExample/Lunet.ApiExample.csproj"
             }
         ]

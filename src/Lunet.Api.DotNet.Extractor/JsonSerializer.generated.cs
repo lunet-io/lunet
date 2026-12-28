@@ -309,6 +309,7 @@ namespace Lunet.Api.DotNet.Extractor
             var value = (Lunet.Api.DotNet.Extractor.AssemblyViewModel)valueObj;
             serializer.StartObject();
             serializer.WriteJsonKeyValue("name", value.Name);
+            serializer.WriteJsonKeyValue("description", value.Description);
             serializer.WriteJsonKeyValue("items", value.Items);
             serializer.EndObject();
         }

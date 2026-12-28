@@ -14,6 +14,11 @@ public class ApiDotNetProject
 
     public string Path { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets an optional summary describing the project or assembly.
+    /// </summary>
+    public string? Summary { get; set; }
+
     public ScriptObject Properties { get; set; } = new ScriptObject();
         
     public UPath CachePath { get; set; }

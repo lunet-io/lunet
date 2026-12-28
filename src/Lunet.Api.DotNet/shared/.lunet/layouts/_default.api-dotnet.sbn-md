@@ -2,5 +2,8 @@
 layout = site.api.dotnet.layout ?? site.layout ?? "_default"
 layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 +++
-{{~ $members_class = site.api.dotnet.members_class ?? site.api.dotnet.table_class ?? "api-dotnet-members list-group list-group-flush" }}
+{{~ $members_class = site.api.dotnet.members_class ?? site.api.dotnet.table_class ?? "api-dotnet-members list-group list-group-flush" ~}}
+{{~ if api.assemblies && api.assemblies.size > 1 ~}}
+{{ api_dotnet_members_render api "assemblies" "Assemblies" $members_class }}
+{{~ end ~}}
 {{ api_dotnet_members_render api "namespaces" "Namespaces" $members_class }}

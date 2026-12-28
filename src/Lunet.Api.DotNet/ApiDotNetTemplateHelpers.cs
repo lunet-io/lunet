@@ -42,7 +42,7 @@ internal sealed class ApiDotNetTemplateHelpers
         target.Import("api_dotnet_repo_to_https_url", (Func<string?, string>)ApiDotNetRepoToHttpsUrl);
         target.Import("api_dotnet_source_url", (Func<object?, string>)ApiDotNetSourceUrl);
         target.Import("api_dotnet_kind_icon", (Func<string?, string>)ApiDotNetKindIcon);
-        target.Import("api_dotnet_members_render", (Func<ScriptObject?, string, string, string?, string>)ApiDotNetMembersRender);
+        target.Import("api_dotnet_members_render", (Func<ScriptObject?, string, string, string?, int, string?, string>)ApiDotNetMembersRender);
     }
 
     public string XRefToHtmlLink(string? uid, bool useFullName = false, bool warnIfNotResolved = true)
@@ -208,6 +208,11 @@ internal sealed class ApiDotNetTemplateHelpers
 
     public string ApiDotNetHandleize(string? text)
     {
+        return Handleize(text);
+    }
+
+    internal static string Handleize(string? text)
+    {
         if (text == null)
         {
             return string.Empty;
@@ -322,7 +327,7 @@ internal sealed class ApiDotNetTemplateHelpers
         return _kindIcons.TryGetValue("default", out var defaultIcon) ? BuildIconMarkup(defaultIcon) : string.Empty;
     }
 
-    public string ApiDotNetMembersRender(ScriptObject? apiObject, string name, string text, string? membersClass = null)
+    public string ApiDotNetMembersRender(ScriptObject? apiObject, string name, string text, string? membersClass = null, int headingLevel = 2, string? anchorPrefix = null)
     {
         if (apiObject == null || string.IsNullOrEmpty(name))
         {
@@ -336,16 +341,25 @@ internal sealed class ApiDotNetTemplateHelpers
         }
 
         var headingText = text ?? string.Empty;
-        var anchor = ApiDotNetHandleize(headingText);
+        var baseAnchor = Handleize(headingText);
+        var normalizedPrefix = Handleize(anchorPrefix);
+        var anchor = normalizedPrefix.Length > 0 && baseAnchor.Length > 0
+            ? $"{normalizedPrefix}-{baseAnchor}"
+            : (normalizedPrefix.Length > 0 ? normalizedPrefix : baseAnchor);
+        var clampedHeadingLevel = Math.Clamp(headingLevel, 2, 6);
         var effectiveMembersClass = string.IsNullOrWhiteSpace(membersClass) ? DefaultMembersClass : membersClass;
         var builder = new StringBuilder(512);
-        builder.Append("\n\n<h2 id=\"");
+        builder.Append("\n\n<h");
+        builder.Append(clampedHeadingLevel);
+        builder.Append(" id=\"");
         builder.Append(HtmlEscape(anchor));
         builder.Append("\">");
         builder.Append(HtmlEscape(headingText));
         builder.Append(" <span class=\"api-dotnet-count\">(");
         builder.Append(members.Count);
-        builder.Append(")</span></h2>\n");
+        builder.Append(")</span></h");
+        builder.Append(clampedHeadingLevel);
+        builder.Append(">\n");
         builder.Append("<div class=\"");
         builder.Append(HtmlEscape(effectiveMembersClass));
         builder.Append("\" data-api-dotnet-members=\"");
@@ -376,6 +390,14 @@ internal sealed class ApiDotNetTemplateHelpers
             {
                 title = linkTitle;
                 linkUrl = resolvedUrl;
+            }
+            else
+            {
+                var explicitUrl = GetString(member, "url");
+                if (explicitUrl.Length > 0)
+                {
+                    linkUrl = explicitUrl;
+                }
             }
 
             var summary = NormalizeMemberSummary(GetString(member, "summary"));
@@ -632,6 +654,7 @@ internal sealed class ApiDotNetTemplateHelpers
         var icons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["default"] = "bi-file-earmark-code",
+            ["Assembly"] = "bi-box-seam",
             ["Namespace"] = "bi-diagram-3",
             ["Class"] = "bi-box",
             ["Struct"] = "bi-boxes",

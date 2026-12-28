@@ -159,6 +159,7 @@ namespace Lunet.Api.DotNet.Extractor
                 var assemblyViewModel = new AssemblyViewModel()
                 {
                     Name = context.Compilation.AssemblyName,
+                    Description = GetAssemblyDescription(context, compilation),
                     Items = model.Members
                         .Where(x => x.Type != MemberType.Default)
                         .Select(x => x.ToPageViewModel())
@@ -465,6 +466,29 @@ namespace Lunet.Api.DotNet.Extractor
             }
         }
 
+        private static string GetAssemblyDescription(CompilationAnalysisContext context, Compilation compilation)
+        {
+            if (context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.description", out var description) &&
+                !string.IsNullOrWhiteSpace(description))
+            {
+                return description.Trim();
+            }
+
+            foreach (var attribute in compilation.Assembly.GetAttributes())
+            {
+                if (attribute.AttributeClass?.Name == "AssemblyDescriptionAttribute" &&
+                    attribute.AttributeClass.ContainingNamespace?.ToDisplayString() == "System.Reflection" &&
+                    attribute.ConstructorArguments.Length == 1 &&
+                    attribute.ConstructorArguments[0].Value is string attrDescription &&
+                    !string.IsNullOrWhiteSpace(attrDescription))
+                {
+                    return attrDescription.Trim();
+                }
+            }
+
+            return null;
+        }
+
         private static HashSet<string> GetIncludedReferenceAssemblies(CompilationAnalysisContext context)
         {
             if (context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.lunetapidotnetincludeassemblies", out var rawAssemblyNames) is false || string.IsNullOrWhiteSpace(rawAssemblyNames))
@@ -570,6 +594,22 @@ namespace Lunet.Api.DotNet.Extractor
                         {
                             if (namespaceMapping.TryGetValue(ns.Name, out MetadataItem nsOther))
                             {
+                                if (ns.AssemblyNameList != null)
+                                {
+                                    if (nsOther.AssemblyNameList == null)
+                                    {
+                                        nsOther.AssemblyNameList = new List<string>();
+                                    }
+
+                                    foreach (var assemblyName in ns.AssemblyNameList)
+                                    {
+                                        if (!string.IsNullOrWhiteSpace(assemblyName) && !nsOther.AssemblyNameList.Contains(assemblyName))
+                                        {
+                                            nsOther.AssemblyNameList.Add(assemblyName);
+                                        }
+                                    }
+                                }
+
                                 if (ns.Items != null)
                                 {
                                     if (nsOther.Items == null)
