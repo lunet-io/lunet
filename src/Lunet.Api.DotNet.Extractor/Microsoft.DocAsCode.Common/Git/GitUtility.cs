@@ -45,7 +45,7 @@ namespace Microsoft.DocAsCode.Common.Git
             "BUILD_SOURCEBRANCHNAME"  // VSO Agent
         };
 
-        private static readonly ConcurrentDictionary<string, GitRepoInfo> Cache = new ConcurrentDictionary<string, GitRepoInfo>();
+        private static readonly ConcurrentDictionary<string, Lazy<GitRepoInfo>> Cache = new ConcurrentDictionary<string, Lazy<GitRepoInfo>>(FilePathComparer.OSPlatformSensitiveStringComparer);
 
         private static bool? GitCommandExists = null;
         private static object SyncRoot = new object();
@@ -154,7 +154,7 @@ namespace Microsoft.DocAsCode.Common.Git
 
             if (IsGitRoot(directory))
             {
-                return Cache.GetOrAdd(directory, GetRepoInfoCore);
+                return Cache.GetOrAdd(directory, d => new Lazy<GitRepoInfo>(() => TryGetRepoInfoCore(d), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication)).Value;
             }
 
             var parentDirInfo = Directory.GetParent(directory);
@@ -163,7 +163,21 @@ namespace Microsoft.DocAsCode.Common.Git
                 return null;
             }
 
-            return Cache.GetOrAdd(directory, d => GetRepoInfo(parentDirInfo.FullName));
+            return Cache.GetOrAdd(directory, _ => new Lazy<GitRepoInfo>(() => GetRepoInfo(parentDirInfo.FullName), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        }
+
+        private static GitRepoInfo TryGetRepoInfoCore(string directory)
+        {
+            try
+            {
+                return GetRepoInfoCore(directory);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"Skipping GetRepoInfo for git repo <{directory}>. Exception found: {ex.GetType()}, Message: {ex.Message}");
+                Logger.LogVerbose(ex.ToString());
+                return null;
+            }
         }
 
         private static bool IsGitRoot(string directory)
@@ -186,15 +200,19 @@ namespace Microsoft.DocAsCode.Common.Git
                 directory = Path.GetDirectoryName(filePath);
             }
 
-            var repoInfo = Cache.GetOrAdd(directory, GetRepoInfo);
+            var repoInfo = GetRepoInfo(directory);
+            if (repoInfo == null)
+            {
+                return null;
+            }
 
             return new GitDetail
             {
                 // TODO: remove commit id to avoid config hash changed
                 // CommitId = repoInfo?.RemoteHeadCommitId,
-                RemoteBranch = repoInfo?.RemoteBranch,
-                RemoteRepositoryUrl = repoInfo?.RemoteOriginUrl,
-                RelativePath = PathUtility.MakeRelativePath(repoInfo?.RepoRootPath, filePath)
+                RemoteBranch = repoInfo.RemoteBranch,
+                RemoteRepositoryUrl = repoInfo.RemoteOriginUrl,
+                RelativePath = PathUtility.MakeRelativePath(repoInfo.RepoRootPath, filePath)
             };
         }
 
