@@ -161,6 +161,8 @@ Member page (`api-dotnet-member`) variable:
 
 - `member` (`uid`, `type`, `name`, `fullName`, `namespace`, `assemblies`, `summary`, `remarks`, `syntax`, `constructors`, `fields`, `properties`, `methods`, `events`, `operators`, `extensions`, `explicit_interface_implementation_methods`)
 
+`member.extensions` of a type contains the extension methods declared for that type. An extension of a generic type is included when its receiver uses distinct type parameters only (`IBox<T>`, `IPair<A, B>`); one that applies only to some constructions of the type (`IBox<string>`, `IBox<Task<T>>`, `IPair<T, T>`) is not.
+
 Global helper:
 
 - `apiref "My.Namespace.Type"` -> API object by UID (or `null`)
