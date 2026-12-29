@@ -327,6 +327,43 @@ public class TestModernCSharpLanguageSupport
     }
 
     [Test]
+    public void TestCSharp14ExtensionMembersOfReferencedAssemblyMatchSource()
+    {
+        const string source = """
+            namespace ModernFeatures;
+
+            public class Box<T>
+            {
+            }
+
+            public static class BoxExtensions
+            {
+                public static void Classic<T>(this Box<T> box) { }
+
+                extension<T>(Box<T> box) where T : class
+                {
+                    public bool IsEmpty { get => true; set { } }
+                    public TOther Convert<TOther>(T value, TOther other) => other;
+                    public static Box<T> Create() => new();
+                    public static Box<T> operator +(Box<T> left, Box<T> right) => left;
+                }
+            }
+            """;
+
+        var expected = Describe(ApiDotNetExtractorTestHelper.ExtractSingleFile(source));
+        var actual = Describe(ApiDotNetExtractorTestHelper.ExtractSingleFileAsReferencedAssembly(source));
+
+        // The implementation methods are ordinary methods of a compiled assembly: they must not be listed on their own.
+        Assert.AreEqual(5, expected.Count);
+        CollectionAssert.AreEquivalent(expected, actual);
+
+        static List<string> Describe(MetadataItem root) =>
+            ApiDotNetExtractorTestHelper.FindSingleByTypeAndUidContains(root, MemberType.Class, "ModernFeatures.BoxExtensions").Items
+                .Select(item => $"{item.Name} {item.Type} {item.DisplayNames[SyntaxLanguage.CSharp]} {ApiDotNetExtractorTestHelper.GetCSharpSyntax(item)}")
+                .ToList();
+    }
+
+    [Test]
     public void TestCSharp14ExtensionMembersDoNotCrashIntermediateModel()
     {
         var metadata = ApiDotNetExtractorTestHelper.ExtractSingleFile(

@@ -19,6 +19,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
     {
         #region Fields
         private static readonly Regex MemberSigRegex = new Regex(@"^([\w\{\}`]+\.)+", RegexOptions.Compiled);
+        private static readonly Regex ExtensionBlockCrefRegex = new Regex(@"(?<=\bcref="")[A-Z]:(?<container>[^""]+?)\.&lt;G&gt;\$[^""]+", RegexOptions.Compiled);
         private static readonly IReadOnlyList<string> EmptyListOfString = new string[0];
         private readonly YamlModelGenerator _generator;
         private Dictionary<string, ReferenceItem> _references;
@@ -68,7 +69,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             {
                 Name = VisitorHelper.GetId(symbol),
                 CommentId = VisitorHelper.GetCommentId(symbol),
-                RawComment = symbol.GetDocumentationCommentXml(),
+                RawComment = GetRawComment(symbol),
                 Language = Language,
             };
 
@@ -163,7 +164,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             item.Items = VisitDescendants(
                 symbol.GetMembers().OfType<ITypeSymbol>(),
                 t => t.GetMembers().OfType<ITypeSymbol>(),
-                t => true);
+                t => !(t is INamedTypeSymbol type && type.IsExtension)); // The members of an extension block belong to the static class that declares it.
             AddReference(symbol);
             return item;
         }
@@ -217,7 +218,9 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             _generator.GenerateNamedType(symbol, item, this);
 
             item.Items = new List<MetadataItem>();
-            foreach (var member in symbol.GetMembers().Where(s => !(s is INamedTypeSymbol)))
+            var extensionMembers = GetExtensionBlockMembers(symbol).ToList();
+            var extensionImplementations = new HashSet<ISymbol>(extensionMembers.OfType<IMethodSymbol>().Select(VisitorHelper.GetExtensionImplementation), SymbolEqualityComparer.Default);
+            foreach (var member in symbol.GetMembers().Where(s => !(s is INamedTypeSymbol) && !extensionImplementations.Contains(s)).Concat(extensionMembers))
             {
                 var memberItem = member.Accept(this);
                 if (memberItem != null)
@@ -264,6 +267,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             var methodGenericParameters = symbol.IsGenericMethod ? (from p in symbol.TypeParameters select p.Name).ToList() : EmptyListOfString;
 
             AddMethodSyntax(symbol, result, typeGenericParameters, methodGenericParameters);
+            AddExtensionBlock(symbol, result, typeGenericParameters);
 
             if (result.Syntax.Content == null)
             {
@@ -285,7 +289,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             result.Attributes = GetAttributeInfo(symbol.GetAttributes());
 
             result.IsExplicitInterfaceImplementation = !symbol.ExplicitInterfaceImplementations.IsEmpty;
-            result.IsExtensionMethod = symbol.IsExtensionMethod;
+            result.IsExtensionMethod |= symbol.IsExtensionMethod;
 
             return result;
         }
@@ -390,6 +394,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                     result.Syntax.Parameters.Add(param);
                 }
             }
+            AddExtensionBlock(symbol, result, typeGenericParameters);
             {
                 var id = AddSpecReference(symbol.Type, typeGenericParameters);
                 result.Syntax.Return = VisitorHelper.GetParameterDescription(symbol, result, id, true, GetTripleSlashCommentParserContext(result, _preserveRawInlineComments));
@@ -769,6 +774,72 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                     result.Syntax.Parameters.Add(param);
                 }
             }
+        }
+
+        private static IEnumerable<ISymbol> GetExtensionBlockMembers(INamedTypeSymbol symbol)
+        {
+            return symbol.GetTypeMembers().Where(t => t.IsExtension).SelectMany(t => t.GetMembers());
+        }
+
+        /// <summary>
+        /// Adds what a member gets from the C# 14 extension block that declares it: the receiver as first parameter,
+        /// as in a classic extension method, the type parameters and the documentation of the block.
+        /// </summary>
+        private void AddExtensionBlock(ISymbol symbol, MetadataItem result, IReadOnlyList<string> typeGenericParameters)
+        {
+            var block = symbol.ContainingType;
+            if (!block.IsExtension || block.ExtensionParameter == null)
+            {
+                return;
+            }
+
+            var context = GetTripleSlashCommentParserContext(result, _preserveRawInlineComments);
+            var blockItem = new MetadataItem { RawComment = GetRawComment(block), Language = Language };
+            VisitorHelper.FeedComments(blockItem, context);
+            if (result.Summary == null && result.InheritDoc == null)
+            {
+                result.Summary = blockItem.Summary;
+            }
+
+            var receiverType = AddSpecReference(block.ExtensionParameter.Type, typeGenericParameters);
+            var receiver = VisitorHelper.GetParameterDescription(block.ExtensionParameter, blockItem, receiverType, false, context);
+            if (string.IsNullOrEmpty(receiver.Name))
+            {
+                // The name is optional when the block has static members only.
+                receiver.Name = null;
+            }
+            receiver.Attributes = GetAttributeInfo(block.ExtensionParameter.GetAttributes());
+            result.Syntax.Parameters = result.Syntax.Parameters ?? new List<ApiParameter>();
+            result.Syntax.Parameters.Insert(0, receiver);
+
+            if (block.TypeParameters.Length > 0)
+            {
+                result.Syntax.TypeParameters = result.Syntax.TypeParameters ?? new List<ApiParameter>();
+                result.Syntax.TypeParameters.InsertRange(0, block.TypeParameters.Select(p => VisitorHelper.GetTypeParameterDescription(p, blockItem, context)));
+            }
+
+            result.IsExtensionMethod = true;
+        }
+
+        /// <summary>
+        /// Gets the XML documentation of a symbol, with each cref to a member of a C# 14 extension block replaced
+        /// by the one of its implementation method, because that is the ID the member is published with.
+        /// </summary>
+        private string GetRawComment(ISymbol symbol)
+        {
+            var comment = symbol.GetDocumentationCommentXml();
+            if (string.IsNullOrEmpty(comment))
+            {
+                return comment;
+            }
+
+            return ExtensionBlockCrefRegex.Replace(comment, match =>
+            {
+                var cref = match.Value.Replace("&lt;", "<").Replace("&gt;", ">");
+                var container = DocumentationCommentId.GetFirstSymbolForDeclarationId("T:" + match.Groups["container"].Value, _currentCompilation) as INamedTypeSymbol;
+                var member = container == null ? null : GetExtensionBlockMembers(container).FirstOrDefault(m => m.GetDocumentationCommentId() == cref);
+                return member == null ? match.Value : "M:" + VisitorHelper.GetId(member);
+            });
         }
 
         private ITripleSlashCommentParserContext GetTripleSlashCommentParserContext(MetadataItem item, bool preserve)

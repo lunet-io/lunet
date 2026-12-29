@@ -41,6 +41,75 @@ public class TestApiDotNetEndToEndModernCSharp
         ("Method", "TupleHelpers.SplitRgb", "(byte R, byte G, byte B) SplitRgb"),
     ];
 
+    private static readonly (string Uid, string Type, string Name, string Syntax)[] ExpectedExtensionMembers =
+    [
+        ("ApiE2E.CSharp14ExtensionMembers.TripleValue(ApiE2E.RecordClass,System.Int32)", "Method", "extension(RecordClass).TripleValue(Int32)",
+            """
+            extension(RecordClass source)
+            {
+                public int TripleValue(int offset)
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.get_Doubled(ApiE2E.RecordClass)", "Property", "extension(RecordClass).Doubled",
+            """
+            extension(RecordClass source)
+            {
+                public int Doubled { get; }
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.get_Tag(ApiE2E.RecordClass)", "Property", "extension(RecordClass).Tag",
+            """
+            extension(RecordClass source)
+            {
+                public string Tag { get; set; }
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.Create(System.Int32)", "Method", "extension(RecordClass).Create(Int32)",
+            """
+            extension(RecordClass source)
+            {
+                public static RecordClass Create(int value)
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.get_Default", "Property", "extension(RecordClass).Default",
+            """
+            extension(RecordClass source)
+            {
+                public static RecordClass Default { get; }
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.op_Addition(ApiE2E.RecordClass,ApiE2E.RecordClass)", "Operator", "extension(RecordClass).Addition(RecordClass, RecordClass)",
+            """
+            extension(RecordClass source)
+            {
+                public static RecordClass operator +(RecordClass left, RecordClass right)
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.op_SubtractionAssignment(ApiE2E.RecordClass,System.Int32)", "Operator", "extension(RecordClass).SubtractionAssignment(Int32)",
+            """
+            extension(RecordClass source)
+            {
+                public void operator -=(int amount)
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.Convert``2(ApiE2E.NullableApi{``0},``0,``1)", "Method", "extension<TItem>(NullableApi<TItem>).Convert<TOther>(TItem, TOther)",
+            """
+            extension<TItem>(NullableApi<TItem> api)
+                where TItem : class
+            {
+                public TOther Convert<TOther>(TItem item, TOther other)
+                    where TOther : struct
+            }
+            """),
+        ("ApiE2E.CSharp14ExtensionMembers.get_Answer", "Property", "extension(Int32).Answer",
+            """
+            extension(int)
+            {
+                public static int Answer { get; }
+            }
+            """),
+    ];
+
     private PhysicalLunetAppTestContext _context = null!;
     private JsonDocument _intermediateModel = null!;
     private Dictionary<string, JsonElement> _itemsByUid = null!;
@@ -133,16 +202,87 @@ public class TestApiDotNetEndToEndModernCSharp
     }
 
     [Test]
-    public void TestCSharp14ExtensionMembersDoNotBreakModelOrPages()
+    public void TestCSharp14ExtensionMembersAreChildrenOfTheDeclaringClass()
     {
         Assert.IsFalse(_itemsByUid.Values.Any(item => item.GetProperty("type").GetString() == "Default"));
 
-        var extensionMembersType = FindSingleItem("Class", "ApiE2E.CSharp14ExtensionMembers");
-        var syntax = GetSyntaxContent(extensionMembersType);
-        StringAssert.Contains("static class CSharp14ExtensionMembers", syntax);
+        // No compiler-generated marker type (`<G>$...`) or implementation method shows up as an extra entry.
+        Assert.IsFalse(_itemsByUid.Keys.Any(uid => uid.Contains("<G>$", StringComparison.Ordinal)));
+        Assert.IsFalse(GetChildUids("ApiE2E").Any(uid => uid.Contains("<G>$", StringComparison.Ordinal)));
+        CollectionAssert.AreEquivalent(
+            ExpectedExtensionMembers.Select(member => member.Uid),
+            GetChildUids("ApiE2E.CSharp14ExtensionMembers"));
 
-        var extensionMembersPage = ReadRenderedHtmlByUid("ApiE2E.CSharp14ExtensionMembers");
-        StringAssert.Contains("CSharp14ExtensionMembers Class", extensionMembersPage);
+        StringAssert.Contains(
+            "static class CSharp14ExtensionMembers",
+            GetSyntaxContent(FindSingleItem("Class", "ApiE2E.CSharp14ExtensionMembers")));
+    }
+
+    [Test]
+    public void TestCSharp14ExtensionMembersAreRendered()
+    {
+        var declaringPage = ReadRenderedHtmlByUid("ApiE2E.CSharp14ExtensionMembers");
+        foreach (var (uid, type, name, syntax) in ExpectedExtensionMembers)
+        {
+            var item = _itemsByUid[uid];
+            Assert.AreEqual(type, item.GetProperty("type").GetString(), uid);
+            Assert.AreEqual(name, item.GetProperty("name").GetString(), uid);
+            Assert.AreEqual(syntax.ReplaceLineEndings("\n"), GetSyntaxContent(item), uid);
+            StringAssert.Contains($"<code class=\"api-dotnet-member-name\">{name}</code>", declaringPage);
+
+            var memberPage = ReadRenderedHtmlByUid(uid);
+            StringAssert.Contains($"{name} {type}", memberPage);
+            StringAssert.Contains(syntax.ReplaceLineEndings("\n"), memberPage.ReplaceLineEndings("\n"));
+        }
+    }
+
+    [Test]
+    public void TestCSharp14ExtensionMembersAreListedOnTheExtendedType()
+    {
+        var page = ReadRenderedHtmlByUid("ApiE2E.RecordClass");
+        var extensions = page[page.IndexOf("data-api-dotnet-members=\"extensions\"", StringComparison.Ordinal)..];
+        StringAssert.Contains(">DoubleValue(RecordClass)</code>", extensions);
+        foreach (var (_, _, name, _) in ExpectedExtensionMembers.Where(member => member.Name.StartsWith("extension(RecordClass)", StringComparison.Ordinal)))
+        {
+            StringAssert.Contains($">{name}</code>", extensions);
+        }
+    }
+
+    [Test]
+    public void TestCSharp14ExtensionMembersIncludeTheDocumentationOfTheBlock()
+    {
+        var method = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.TripleValue(ApiE2E.RecordClass,System.Int32)"];
+        Assert.AreEqual("Triples the value.", method.GetProperty("summary").GetString());
+        AssertParameters(method, "parameters", ("source", "ApiE2E.RecordClass", "The extended record."), ("offset", "System.Int32", "What to add."));
+
+        // Only the block is documented.
+        var property = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.get_Doubled(ApiE2E.RecordClass)"];
+        Assert.AreEqual("Extends records.", property.GetProperty("summary").GetString());
+        AssertParameters(property, "parameters", ("source", "ApiE2E.RecordClass", "The extended record."));
+
+        // The receiver has the same form as in the equivalent classic extension method.
+        var generic = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.Convert``2(ApiE2E.NullableApi{``0},``0,``1)"];
+        var classic = _itemsByUid["ApiE2E.RecordClassExtensions.ClassicConvert``2(ApiE2E.NullableApi{``0},``0,``1)"];
+        AssertParameters(generic, "parameters", ("api", "ApiE2E.NullableApi{{TItem}}", null), ("item", "{TItem}", null), ("other", "{TOther}", null));
+        AssertParameters(classic, "parameters", ("api", "ApiE2E.NullableApi{{TItem}}", null), ("item", "{TItem}", null), ("other", "{TOther}", null));
+        AssertParameters(generic, "typeParameters", ("TItem", null, "The item type."), ("TOther", null, "The other type."));
+
+        // A receiver can have no name when the block has static members only.
+        AssertParameters(_itemsByUid["ApiE2E.CSharp14ExtensionMembers.get_Answer"], "parameters", (null, "System.Int32", null));
+    }
+
+    [Test]
+    public void TestCrefsToCSharp14ExtensionMembersAreResolved()
+    {
+        var page = ReadRenderedHtmlByUid("ApiE2E.XrefToExtensionMembers");
+        foreach (var uid in new[]
+                 {
+                     "ApiE2E.CSharp14ExtensionMembers.TripleValue(ApiE2E.RecordClass,System.Int32)",
+                     "ApiE2E.CSharp14ExtensionMembers.get_Doubled(ApiE2E.RecordClass)",
+                 })
+        {
+            StringAssert.Contains($"/api/{UidHelper.Handleize(uid)}/", page);
+        }
     }
 
     [Test]
@@ -544,14 +684,46 @@ public class TestApiDotNetEndToEndModernCSharp
             public static class RecordClassExtensions
             {
                 public static int DoubleValue(this RecordClass value) => value.Value * 2;
+                public static TOther ClassicConvert<TItem, TOther>(this NullableApi<TItem> api, TItem item, TOther other) where TItem : class => other;
             }
 
             public static class CSharp14ExtensionMembers
             {
-                extension(RecordClass value)
+                /// <summary>Extends records.</summary>
+                /// <param name="source">The extended record.</param>
+                extension(RecordClass source)
                 {
-                    public int TripleValue() => value.Value * 3;
+                    /// <summary>Triples the value.</summary>
+                    /// <param name="offset">What to add.</param>
+                    public int TripleValue(int offset) => source.Value * 3 + offset;
+                    public int Doubled => source.Value * 2;
+                    public string Tag { get => string.Empty; set { } }
+                    public static RecordClass Create(int value) => new(value);
+                    public static RecordClass Default => new(0);
+                    public static RecordClass operator +(RecordClass left, RecordClass right) => left;
+                    public void operator -=(int amount) { }
+                    internal int Hidden => source.Value;
                 }
+
+                /// <typeparam name="TItem">The item type.</typeparam>
+                extension<TItem>(NullableApi<TItem> api) where TItem : class
+                {
+                    /// <typeparam name="TOther">The other type.</typeparam>
+                    public TOther Convert<TOther>(TItem item, TOther other) where TOther : struct => other;
+                }
+
+                extension(int)
+                {
+                    public static int Answer => 42;
+                }
+            }
+
+            /// <summary>
+            /// See <see cref="CSharp14ExtensionMembers.extension(RecordClass).Doubled"/>
+            /// and <see cref="CSharp14ExtensionMembers.extension(RecordClass).TripleValue(int)"/>.
+            /// </summary>
+            public class XrefToExtensionMembers
+            {
             }
 
             public class XrefInSummarySample
@@ -655,6 +827,19 @@ public class TestApiDotNetEndToEndModernCSharp
 
         Assert.AreEqual(1, matches.Count, $"Expected a single item of type `{type}` containing `{uidContains}`, but found {matches.Count}.");
         return matches[0];
+    }
+
+    private string[] GetChildUids(string uid) =>
+        _itemsByUid[uid].GetProperty("children").EnumerateArray().Select(child => child.GetString()!).ToArray();
+
+    private static void AssertParameters(JsonElement item, string kind, params (string? Id, string? Type, string? Description)[] expected)
+    {
+        var actual = item.GetProperty("syntax").GetProperty(kind).EnumerateArray()
+            .Select(parameter => (GetString(parameter, "id"), GetString(parameter, "type"), GetString(parameter, "description")));
+        CollectionAssert.AreEqual(expected, actual);
+
+        static string? GetString(JsonElement element, string name) =>
+            element.TryGetProperty(name, out var value) ? value.GetString() : null;
     }
 
     private static string GetSyntaxContent(JsonElement item)

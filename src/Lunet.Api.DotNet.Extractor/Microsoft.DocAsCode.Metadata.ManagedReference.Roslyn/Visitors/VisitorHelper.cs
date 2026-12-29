@@ -60,6 +60,14 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                 return typeof(object).FullName;
             }
 
+            // The documentation ID of a member of an extension block contains the hashed name of a compiler-generated type.
+            // Use the ID of its implementation method instead, which is the one of the equivalent classic extension method.
+            var extensionImplementation = GetExtensionImplementation(symbol);
+            if (extensionImplementation != null)
+            {
+                return GetId(extensionImplementation);
+            }
+
             var documentationCommentId = GetDocumentationCommentId(symbol);
             if (!string.IsNullOrEmpty(documentationCommentId))
             {
@@ -76,6 +84,16 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Gets the static method that implements a member of a C# 14 extension block, e.g. <c>get_IsEmpty(Box)</c> for a property.
+        /// Returns <c>null</c> for any other symbol.
+        /// </summary>
+        public static IMethodSymbol GetExtensionImplementation(ISymbol symbol)
+        {
+            var method = symbol is IPropertySymbol property ? property.GetMethod ?? property.SetMethod : symbol as IMethodSymbol;
+            return method?.AssociatedExtensionImplementation?.OriginalDefinition;
         }
 
         private static string GetDocumentationCommentId(ISymbol symbol)
