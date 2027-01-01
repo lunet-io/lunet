@@ -964,7 +964,8 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
     }
 
     // Matches a type argument list made of type parameters only, e.g. `{{A},{B}}`.
-    private static readonly Regex TypeParameterListRegex = new Regex(@"\{\{(?<name>\w+)\}(?:,\{(?<name>\w+)\})*\}", RegexOptions.Compiled);
+    // C# identifiers can also contain letter numbers and spacing combining marks, which \w excludes.
+    private static readonly Regex TypeParameterListRegex = new Regex(@"\{\{(?<name>[\w\p{Nl}\p{Mc}]+)\}(?:,\{(?<name>[\w\p{Nl}\p{Mc}]+)\})*\}", RegexOptions.Compiled);
 
     private void BuildAssembliesAndNamespaceGroups()
     {

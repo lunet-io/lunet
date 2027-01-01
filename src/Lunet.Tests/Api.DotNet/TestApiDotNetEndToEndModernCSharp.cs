@@ -134,8 +134,8 @@ public class TestApiDotNetEndToEndModernCSharp
     }
 
     [TestCase("ApiE2E.IBox", new[] { "OpenBox" })]
-    [TestCase("ApiE2E.IBox`1", new[] { "FillBox", "FillNullableBox" })]
-    [TestCase("ApiE2E.IPair`2", new[] { "JoinPair", "SwapPair" })]
+    [TestCase("ApiE2E.IBox`1", new[] { "FillBox", "FillNullableBox", "FillStructBox" })]
+    [TestCase("ApiE2E.IPair`2", new[] { "JoinPair", "SwapPair", "JoinUnicodePair" })]
     [TestCase("ApiE2E.Outer`1.Inner`1", new[] { "VisitInner" })]
     [TestCase("ApiE2E.Outer`1.Plain", new[] { "VisitPlain" })]
     public void TestTypePageListsOnlyExtensionsOfTheWholeType(string typeUid, string[] expectedMethods)
@@ -592,6 +592,7 @@ public class TestApiDotNetEndToEndModernCSharp
                 public static void OpenBox(this IBox box) { }
                 public static void FillBox<TOther>(this IBox<TOther> box, TOther value) { }
                 public static void FillNullableBox<T>(this IBox<T>? box) { }
+                public static void FillStructBox<T>(this IBox<T> box) where T : struct { }
                 public static void FillIntBox(this IBox<int> box) { }
                 public static void FillNestedBox<T>(this IBox<IBox<T>> box) { }
                 public static void FillArrayBox<T>(this IBox<T[]> box) { }
@@ -600,6 +601,7 @@ public class TestApiDotNetEndToEndModernCSharp
 
                 public static void JoinPair<A, B>(this IPair<A, B> pair) { }
                 public static void SwapPair<A, B>(this IPair<B, A> pair) { }
+                public static void JoinUnicodePair<Ⅳ, का>(this IPair<Ⅳ, का> pair) { }
                 public static void JoinSamePair<T>(this IPair<T, T> pair) { }
                 public static void JoinIntPair<T>(this IPair<T, int> pair) { }
                 public static void JoinNestedPair<A, B>(this IPair<A, IBox<B>> pair) { }
