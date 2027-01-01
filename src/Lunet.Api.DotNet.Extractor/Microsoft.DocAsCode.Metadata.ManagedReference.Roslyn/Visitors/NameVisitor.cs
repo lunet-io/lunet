@@ -113,6 +113,11 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
 
         public override void VisitNamedType(INamedTypeSymbol symbol)
         {
+            if (symbol.IsExtension)
+            {
+                VisitExtensionBlock(symbol);
+                return;
+            }
             if ((Options & NameOptions.UseAlias) == NameOptions.UseAlias &&
                 TrySpecialType(symbol))
             {
@@ -233,9 +238,30 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             AppendNullableAnnotationIfNeeded(symbol);
         }
 
-        public override void VisitMethod(IMethodSymbol symbol)
+        /// <summary>
+        /// Writes the C# notation of an extension block, e.g. <c>extension(Box)</c>.
+        /// </summary>
+        private void VisitExtensionBlock(INamedTypeSymbol symbol)
         {
             if ((Options & NameOptions.WithType) == NameOptions.WithType)
+            {
+                symbol.ContainingType.Accept(this);
+                Append(".");
+            }
+            Append("extension");
+            if ((Options & NameOptions.WithTypeGenericParameter) == NameOptions.WithTypeGenericParameter &&
+                symbol.TypeParameters.Length > 0)
+            {
+                WriteGeneric(symbol.TypeParameters);
+            }
+            Append("(");
+            symbol.ExtensionParameter?.Accept(this);
+            Append(")");
+        }
+
+        public override void VisitMethod(IMethodSymbol symbol)
+        {
+            if ((Options & NameOptions.WithType) == NameOptions.WithType || symbol.ContainingType?.IsExtension == true)
             {
                 symbol.ContainingType.Accept(this);
                 Append(".");
@@ -326,7 +352,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
 
         public override void VisitProperty(IPropertySymbol symbol)
         {
-            if ((Options & NameOptions.WithType) == NameOptions.WithType)
+            if ((Options & NameOptions.WithType) == NameOptions.WithType || symbol.ContainingType?.IsExtension == true)
             {
                 symbol.ContainingType.Accept(this);
                 Append(".");

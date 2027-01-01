@@ -19,6 +19,27 @@ internal static class ApiDotNetExtractorTestHelper
 
     public static MetadataItem ExtractSingleFile(string source)
     {
+        var extractor = new RoslynMetadataExtractor(CompileSingleFile(source));
+        return extractor.Extract(new ExtractMetadataOptions());
+    }
+
+    /// <summary>
+    /// Compiles the source and extracts it the way a referenced assembly is, from its compiled metadata.
+    /// </summary>
+    public static MetadataItem ExtractSingleFileAsReferencedAssembly(string source)
+    {
+        using var assemblyStream = new MemoryStream();
+        var emitResult = CompileSingleFile(source).Emit(assemblyStream);
+        Assert.IsTrue(emitResult.Success, string.Join(Environment.NewLine, emitResult.Diagnostics));
+
+        var reference = MetadataReference.CreateFromImage(assemblyStream.ToArray());
+        var compilation = CSharpCompilation.Create("ReferencingAssembly", references: MetadataReferences.Append(reference));
+        var extractor = new RoslynMetadataExtractor(compilation, (IAssemblySymbol)compilation.GetAssemblyOrModuleSymbol(reference)!);
+        return extractor.Extract(new ExtractMetadataOptions());
+    }
+
+    private static CSharpCompilation CompileSingleFile(string source)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
 
         var syntaxTree = CSharpSyntaxTree.ParseText(
@@ -43,8 +64,7 @@ internal static class ApiDotNetExtractorTestHelper
             Assert.Fail($"Unexpected compilation error(s): {Environment.NewLine}{string.Join(Environment.NewLine, compilationErrors)}");
         }
 
-        var extractor = new RoslynMetadataExtractor(compilation);
-        return extractor.Extract(new ExtractMetadataOptions());
+        return compilation;
     }
 
     public static MetadataItem FindSingleByTypeAndUidContains(MetadataItem root, MemberType memberType, string uidFragment)

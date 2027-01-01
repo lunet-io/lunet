@@ -167,6 +167,22 @@ Global helper:
 
 - `apiref "My.Namespace.Type"` -> API object by UID (or `null`)
 
+### C# 14 extension members
+
+The members of an `extension(...)` block (methods, properties and operators, static ones included) are members of the static class that declares the block. Like classic extension methods, they are also in `member.extensions` of the extended type:
+
+- `isExtensionMethod` is `true` for all of them. For instance members, `syntax.parameters[0]` is the receiver. For static members, `extensionReceiver` holds the receiver type UID and `syntax.parameters` contains only the declared parameters.
+- `name` and `syntax.content` show the block: `extension(Box).IsEmpty` is declared as `extension(Box box) { public bool IsEmpty { get; } }`.
+- The block's `<param>` documents the instance receiver. Its `<typeparam>` documentation applies to all members. The `<summary>` of the block is used for members without one.
+- `uid` is the ID of the static method that implements the member. For a method, it is the same as for the equivalent classic extension method. A property uses its public getter's ID, or the setter's ID if only the setter is public. When both are public, `extensionSetter` holds the setter UID. The setter URL redirects to the property, and both UIDs work in xrefs.
+
+| Member of `extension(Box box)` in `My.BoxExtensions` | UID |
+|---|---|
+| `void Grow(int amount)` | `My.BoxExtensions.Grow(My.Box,System.Int32)` |
+| `bool IsEmpty { get; }` | `My.BoxExtensions.get_IsEmpty(My.Box)` |
+| `static Box Create(int size)` | `My.BoxExtensions.Create(System.Int32)` |
+| `static Box operator +(Box a, Box b)` | `My.BoxExtensions.op_Addition(My.Box,My.Box)` |
+
 ## Linking with xref
 
 Markdown:

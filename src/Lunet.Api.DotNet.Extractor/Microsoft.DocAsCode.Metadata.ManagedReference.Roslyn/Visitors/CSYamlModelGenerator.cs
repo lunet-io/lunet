@@ -347,9 +347,9 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                 case MemberType.Delegate:
                     return GetDelegateSyntax((INamedTypeSymbol)symbol, adapter.FilterVisitor);
                 case MemberType.Method:
-                    return GetMethodSyntax((IMethodSymbol)symbol, adapter.FilterVisitor);
+                    return GetSyntaxInExtensionBlock(symbol, GetMethodSyntax((IMethodSymbol)symbol, adapter.FilterVisitor), adapter.FilterVisitor);
                 case MemberType.Operator:
-                    return GetOperatorSyntax((IMethodSymbol)symbol, adapter.FilterVisitor);
+                    return GetSyntaxInExtensionBlock(symbol, GetOperatorSyntax((IMethodSymbol)symbol, adapter.FilterVisitor), adapter.FilterVisitor);
                 case MemberType.Constructor:
                     return GetConstructorSyntax((IMethodSymbol)symbol, adapter.FilterVisitor);
                 case MemberType.Field:
@@ -357,7 +357,7 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                 case MemberType.Event:
                     return GetEventSyntax((IEventSymbol)symbol, adapter.FilterVisitor);
                 case MemberType.Property:
-                    return GetPropertySyntax((IPropertySymbol)symbol, adapter.FilterVisitor);
+                    return GetSyntaxInExtensionBlock(symbol, GetPropertySyntax((IPropertySymbol)symbol, adapter.FilterVisitor), adapter.FilterVisitor);
                 default:
                     return null;
             }
@@ -662,6 +662,26 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
             result = Regex.Replace(result, @"\s*\{\s*get;\s*protected set;\s*}\s*$", " { get; protected set; }");
             result = Regex.Replace(result, @"\s*\{\s*protected get;\s*set;\s*}\s*$", " { protected get; set; }");
             return result;
+        }
+
+        /// <summary>
+        /// Wraps the declaration of a member in the C# 14 extension block that declares it. Returns any other declaration as is.
+        /// </summary>
+        private static string GetSyntaxInExtensionBlock(ISymbol symbol, string memberSyntax, IFilterVisitor filterVisitor)
+        {
+            var block = symbol.ContainingType;
+            if (!block.IsExtension || block.ExtensionParameter == null)
+            {
+                return memberSyntax;
+            }
+
+            var constraints = string.Concat(GetTypeParameterConstraints(block).Select(clause => "\n    " + clause.NormalizeWhitespace()));
+            var parameter = GetParameter(block.ExtensionParameter, filterVisitor).NormalizeWhitespace().ToString().Trim();
+            var header = AppendAllowsRefStructConstraints(
+                $"extension{GetTypeParameters(block)?.NormalizeWhitespace()}({parameter}){constraints}",
+                block.TypeParameters);
+            var indentedMember = memberSyntax.Replace("\r\n", "\n").Replace("\n", "\n    ");
+            return $"{header}\n{{\n    {indentedMember}\n}}";
         }
 
         #endregion

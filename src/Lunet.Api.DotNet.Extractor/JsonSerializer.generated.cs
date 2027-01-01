@@ -36,6 +36,8 @@ namespace Lunet.Api.DotNet.Extractor
             serializer.StartObject();
             serializer.WriteJsonKeyValue("isEii", value.IsExplicitInterfaceImplementation);
             serializer.WriteJsonKeyValue("isExtensionMethod", value.IsExtensionMethod);
+            serializer.WriteJsonKeyValue("extensionReceiver", value.ExtensionReceiver);
+            serializer.WriteJsonKeyValue("extensionSetter", value.ExtensionSetter);
             serializer.WriteJsonKeyValue("id", value.Name);
             serializer.WriteJsonKeyValue("commentId", value.CommentId);
             serializer.WriteJsonKeyValue("language", value.Language);
@@ -156,6 +158,8 @@ namespace Lunet.Api.DotNet.Extractor
             serializer.WriteJsonKeyValue("id", value.Id);
             serializer.WriteJsonKeyValue("isEii", value.IsExplicitInterfaceImplementation);
             serializer.WriteJsonKeyValue("isExtensionMethod", value.IsExtensionMethod);
+            serializer.WriteJsonKeyValue("extensionReceiver", value.ExtensionReceiver);
+            serializer.WriteJsonKeyValue("extensionSetter", value.ExtensionSetter);
             serializer.WriteJsonKeyValue("parent", value.Parent);
             serializer.WriteJsonKeyValue("children", value.Children);
             serializer.WriteJsonKeyValue("href", value.Href);
