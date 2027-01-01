@@ -3,7 +3,7 @@ layout = site.api.dotnet.layout ?? site.layout ?? "_default"
 layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 +++
 {{~ $members_class = site.api.dotnet.members_class ?? site.api.dotnet.table_class ?? "api-dotnet-members list-group list-group-flush" }}
-# {{ namespace.name }} Namespace
+# {{ html.escape namespace.name }} Namespace
 {{ api_dotnet_resolve_xrefs namespace.summary }}
 {{~ if namespace.remarks ~}}
 

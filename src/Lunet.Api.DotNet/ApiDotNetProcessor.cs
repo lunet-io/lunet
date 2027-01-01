@@ -443,7 +443,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             var assemblyMenu = new MenuObject
             {
                 Parent = parentMenu,
-                Title = assemblyName,
+                Title = WebUtility.HtmlEncode(assemblyName),
                 Folder = true,
                 Generated = true,
                 Pre = GetMenuIconMarkup("Assembly"),
@@ -540,7 +540,8 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             Parent = parentMenu,
             Path = pagePath,
             Page = page,
-            Title = title,
+            // Menu titles accept HTML, but symbol names are text. Keep the icon markup separate.
+            Title = WebUtility.HtmlEncode(title),
             Generated = true,
             Pre = GetMenuIconMarkup(GetTypeFromModel(objectModel)),
         };

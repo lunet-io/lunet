@@ -124,7 +124,8 @@ The generated menu is available as `site.menu.<menu_name>` and every API page re
 
 You can therefore render API menus with the same helpers as `menu.yml` menus.
 
-Generated API menus include Bootstrap icon markup (`bi-*`) for namespaces, types, member groups, and members.
+Generated API menus keep Bootstrap icons (`bi-*`) as markup and escape symbol names as text, so generic signatures such as `ReadOnlySpan<Object>` display correctly in sidebars and breadcrumbs.
+In custom layouts, use `html.escape member.name` for a raw symbol name. Do not escape the HTML returned by `menu.render`, `menu.breadcrumb`, or `xref_to_html_link`.
 When using deep API trees, render with a higher menu depth (for example `depth: 6`) so namespace/type/member levels are visible.
 
 ## Referencing API root from manual menus

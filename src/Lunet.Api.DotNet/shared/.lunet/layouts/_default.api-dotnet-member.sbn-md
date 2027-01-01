@@ -3,7 +3,7 @@ layout = site.api.dotnet.layout ?? site.layout ?? "_default"
 layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 +++
 {{~ $members_class = site.api.dotnet.members_class ?? site.api.dotnet.table_class ?? "api-dotnet-members list-group list-group-flush" }}
-# {{ member.name }} {{ member.type }}
+# {{ html.escape member.name }} {{ member.type }}
 
 {{~ $source_url = api_dotnet_source_url(member.source) ~}}
 
@@ -13,7 +13,7 @@ layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 <div class="api-dotnet-definition-header">
 <div class="api-dotnet-definition-meta">
 <div><span class="api-dotnet-label">Namespace</span> {{ member.namespace| xref_to_html_link }}</div>
-<div><span class="api-dotnet-label">Assembly</span> {{ member.assemblies[0] }}.dll</div>
+<div><span class="api-dotnet-label">Assembly</span> {{ html.escape member.assemblies[0] }}.dll</div>
 {{~ if member.inheritance ~}}
 <div><span class="api-dotnet-label">Inherits</span> <span class="api-dotnet-inline-list">{{ for $base in member.inheritance;}}{{if !for.first}} &#x2192; {{end}}{{$base | xref_to_html_link }}{{~ end }}</span></div>
 {{~ end ~}}

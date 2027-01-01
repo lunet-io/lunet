@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Collections.Concurrent;
 using Lunet.Core;
@@ -537,7 +538,7 @@ public class MenuObject : DynamicObject
         var linkClassFromMenu = (isActive ? this["link_class_active"] : null) ?? this["link_class"];
         var linkArgsFromOptions = ((isActive ? effectiveOptions["link_args_active"] : null) ?? effectiveOptions["link_args"]) ?? string.Empty;
         var linkArgsFromMenu = ((isActive ? this["link_args_active"] : null) ?? this["link_args"]) ?? string.Empty;
-        var title = Title ?? Page?.Title;
+        var title = Title ?? GetPageTitleHtml(Page);
         var isSeparator = Separator;
         if (isSeparator)
         {
@@ -559,7 +560,7 @@ public class MenuObject : DynamicObject
                 url = page.Site.Content.Finder.UrlRelRef(page, url);
                 if (page.Site.Content.Finder.TryFindByUid(uid, out var pageContent))
                 {
-                    title ??= pageContent.Title;
+                    title ??= GetPageTitleHtml(pageContent);
                 }
             }
 
@@ -598,6 +599,15 @@ public class MenuObject : DynamicObject
         }
 
         return isActive;
+    }
+
+    private static string? GetPageTitleHtml(ContentObject? page)
+    {
+        // A manual path or xref without a title can point directly at a generated API page.
+        // Its title is a plain symbol signature, unlike an authored menu title or icon.
+        return page is DynamicContentObject && page.ContainsKey(PageVariables.XRefName)
+            ? WebUtility.HtmlEncode(page.Title)
+            : page?.Title;
     }
 
     private void RenderBreadcrumb(ContentObject page, StringBuilder builder, ScriptObject options)
