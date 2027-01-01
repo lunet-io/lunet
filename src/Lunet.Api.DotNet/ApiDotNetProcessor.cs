@@ -922,11 +922,11 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             }
 
             var thisTypeUid = firstParameter.GetSafeValue<string>("type");
-            // If the type is a generic, we don't support them for now.
+            // An extension on a bare type parameter (e.g. `this T value`) has no type to attach to.
             if (string.IsNullOrWhiteSpace(thisTypeUid) || thisTypeUid.StartsWith("{", StringComparison.Ordinal)) continue;
 
             // Try to resolve the this type of the extension method
-            if (objects.TryGetValue(thisTypeUid, out var thisTypeObj) && thisTypeObj is ScriptObject thisType)
+            if (objects.TryGetValue(GetOpenTypeDefinitionUid(thisTypeUid), out var thisTypeObj) && thisTypeObj is ScriptObject thisType)
             {
                 AddToMemberCollection(thisType, "extensions", extension);
             }
@@ -936,6 +936,36 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
 
         BuildAssembliesAndNamespaceGroups();
     }
+
+    /// <summary>
+    /// Gets the definition UID of a type constructed over distinct type parameters only, e.g. <c>Ns.IPair{{A},{B}}</c> -> <c>Ns.IPair`2</c>.
+    /// </summary>
+    /// <remarks>
+    /// Any other UID is returned unchanged. A type such as <c>IPair&lt;A, A&gt;</c> or <c>IPair&lt;A, int&gt;</c> covers only some
+    /// constructions of its definition, so what applies to it does not apply to the definition.
+    /// </remarks>
+    private static string GetOpenTypeDefinitionUid(string uid)
+    {
+        var typeParameters = new HashSet<string>(StringComparer.Ordinal);
+        var hasOnlyDistinctTypeParameters = true;
+        var definitionUid = TypeParameterListRegex.Replace(uid, match =>
+        {
+            var names = match.Groups["name"].Captures;
+            foreach (Capture name in names)
+            {
+                hasOnlyDistinctTypeParameters &= typeParameters.Add(name.Value);
+            }
+
+            return $"`{names.Count}";
+        });
+
+        // A remaining brace comes from an argument that is not a type parameter.
+        return hasOnlyDistinctTypeParameters && !definitionUid.Contains('{') ? definitionUid : uid;
+    }
+
+    // Matches a type argument list made of type parameters only, e.g. `{{A},{B}}`.
+    // C# identifiers can also contain letter numbers and spacing combining marks, which \w excludes.
+    private static readonly Regex TypeParameterListRegex = new Regex(@"\{\{(?<name>[\w\p{Nl}\p{Mc}]+)\}(?:,\{(?<name>[\w\p{Nl}\p{Mc}]+)\})*\}", RegexOptions.Compiled);
 
     private void BuildAssembliesAndNamespaceGroups()
     {

@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Lunet.Api.DotNet;
 using Lunet.Core;
@@ -199,6 +200,23 @@ public class TestApiDotNetEndToEndModernCSharp
         var explicitImplementerPage = ReadRenderedHtmlByUid("ApiE2E.ExplicitImplementer");
         StringAssert.Contains("Explicit Interface Implementation Methods", explicitImplementerPage);
         StringAssert.Contains("Execute()", explicitImplementerPage);
+    }
+
+    [TestCase("ApiE2E.IBox", new[] { "OpenBox" })]
+    [TestCase("ApiE2E.IBox`1", new[] { "FillBox", "FillNullableBox", "FillStructBox" })]
+    [TestCase("ApiE2E.IPair`2", new[] { "JoinPair", "SwapPair", "JoinUnicodePair" })]
+    [TestCase("ApiE2E.Outer`1.Inner`1", new[] { "VisitInner" })]
+    [TestCase("ApiE2E.Outer`1.Plain", new[] { "VisitPlain" })]
+    public void TestTypePageListsOnlyExtensionsOfTheWholeType(string typeUid, string[] expectedMethods)
+    {
+        var page = ReadRenderedHtmlByUid(typeUid);
+        var sectionStart = page.IndexOf("data-api-dotnet-members=\"extensions\"", StringComparison.Ordinal);
+        Assert.GreaterOrEqual(sectionStart, 0, $"Expected an Extensions section in the page of `{typeUid}`.");
+
+        // Extensions are the last member section of these types.
+        var listedMethods = Regex.Matches(page[sectionStart..], "<code class=\"api-dotnet-member-name\">(\\w+)")
+            .Select(match => match.Groups[1].Value);
+        CollectionAssert.AreEquivalent(expectedMethods, listedMethods);
     }
 
     [Test]
@@ -685,6 +703,55 @@ public class TestApiDotNetEndToEndModernCSharp
             {
                 public static int DoubleValue(this RecordClass value) => value.Value * 2;
                 public static TOther ClassicConvert<TItem, TOther>(this NullableApi<TItem> api, TItem item, TOther other) where TItem : class => other;
+            }
+
+            public interface IBox
+            {
+            }
+
+            public interface IBox<T> : IBox
+            {
+            }
+
+            public interface IPair<TFirst, TSecond>
+            {
+            }
+
+            public class Outer<T>
+            {
+                public class Inner<U>
+                {
+                }
+
+                public class Plain
+                {
+                }
+            }
+
+            public static class GenericReceiverExtensions
+            {
+                public static void OpenBox(this IBox box) { }
+                public static void FillBox<TOther>(this IBox<TOther> box, TOther value) { }
+                public static void FillNullableBox<T>(this IBox<T>? box) { }
+                public static void FillStructBox<T>(this IBox<T> box) where T : struct { }
+                public static void FillIntBox(this IBox<int> box) { }
+                public static void FillNestedBox<T>(this IBox<IBox<T>> box) { }
+                public static void FillArrayBox<T>(this IBox<T[]> box) { }
+                public static void FillBoxes<T>(this IBox<T>[] boxes) { }
+                public static void VisitBare<T>(this T value) where T : IBox { }
+
+                public static void JoinPair<A, B>(this IPair<A, B> pair) { }
+                public static void SwapPair<A, B>(this IPair<B, A> pair) { }
+                public static void JoinUnicodePair<Ⅳ, का>(this IPair<Ⅳ, का> pair) { }
+                public static void JoinSamePair<T>(this IPair<T, T> pair) { }
+                public static void JoinIntPair<T>(this IPair<T, int> pair) { }
+                public static void JoinNestedPair<A, B>(this IPair<A, IBox<B>> pair) { }
+
+                public static void VisitInner<A, B>(this Outer<A>.Inner<B> inner) { }
+                public static void VisitSameInner<T>(this Outer<T>.Inner<T> inner) { }
+                public static void VisitIntOuter<T>(this Outer<int>.Inner<T> inner) { }
+                public static void VisitPlain<T>(this Outer<T>.Plain plain) { }
+                public static void VisitIntPlain(this Outer<int>.Plain plain) { }
             }
 
             public static class CSharp14ExtensionMembers
