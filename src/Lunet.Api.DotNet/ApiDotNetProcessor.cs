@@ -28,6 +28,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
     private readonly string _customMsBuildFileProps;
     private readonly Stack<ScriptObjectCollection> _pool;
     private readonly ScriptObject _helpers;
+    private readonly Dictionary<string, ScriptObject> _extensionSetters = new(StringComparer.Ordinal);
     private readonly string SharedKey = "api-dotnet-object";
 
     public ApiDotNetProcessor(ApiDotNetPlugin plugin, ApiDotNetConfig config) : base(plugin)
@@ -57,7 +58,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             return value as ScriptObject;
         }
 
-        return null;
+        return _extensionSetters.GetValueOrDefault(arg);
     }
 
     public override void Process(ProcessingStage stage)
@@ -101,6 +102,7 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
     private void GeneratePages()
     {
         var apiBasePath = NormalizeApiBasePath(Config.BasePath);
+        _extensionSetters.Clear();
         var pagesByUid = new Dictionary<string, DynamicContentObject>(StringComparer.Ordinal);
         var slugResolver = new ApiDotNetSlugResolver(Config.MaxSlugLength);
 
@@ -191,6 +193,23 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
                 content.Initialize();
                 Site.DynamicPages.Add(content);
                 pagesByUid[uid] = content;
+
+                // Referenced assemblies used to expose both accessor methods as pages. Keep the
+                // setter's links without adding a second member to the API, menu or search index.
+                if (obj.GetSafeValue<string>("extensionSetter") is { } setterUid && !objects.ContainsKey(setterUid))
+                {
+                    _extensionSetters[setterUid] = obj;
+                    Site.Content.Finder.RegisterExtraContent(new ExtraContent { Uid = setterUid, DefinitionUid = uid });
+
+                    var extension = Site.GetSafeDefaultPageExtension();
+                    var target = WebUtility.HtmlEncode(Site.ReadmeAsIndex ? content.Url : Path.ChangeExtension(content.Url, extension));
+                    var fileName = (Site.ReadmeAsIndex ? "index" : "readme") + extension;
+                    var path = $"{apiBasePath}/{slugResolver.GetSlug(setterUid)}/{fileName}";
+                    Site.DynamicPages.Add(new DynamicContentObject(Site, path)
+                    {
+                        Content = $"<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url={target}\"><a href=\"{target}\">View property</a>"
+                    });
+                }
             }
         }
 
@@ -912,16 +931,21 @@ public class ApiDotNetProcessor : ProcessorBase<ApiDotNetPlugin>
             }
         }
 
-        // Attach extension methods to the this type if possible.
+        // Static extension members have no receiver parameter. Index them by the block's type.
         foreach (var extension in extensionMethods)
         {
-            var parameters = extension.GetSafeValue<ScriptObject>("syntax")?.GetSafeValue<ScriptArray>("parameters");
-            if (parameters == null || parameters.Count == 0 || parameters[0] is not ScriptObject firstParameter)
+            var thisTypeUid = extension.GetSafeValue<string>("extensionReceiver");
+            if (thisTypeUid is null)
             {
-                continue;
+                var parameters = extension.GetSafeValue<ScriptObject>("syntax")?.GetSafeValue<ScriptArray>("parameters");
+                if (parameters == null || parameters.Count == 0 || parameters[0] is not ScriptObject firstParameter)
+                {
+                    continue;
+                }
+
+                thisTypeUid = firstParameter.GetSafeValue<string>("type");
             }
 
-            var thisTypeUid = firstParameter.GetSafeValue<string>("type");
             // An extension on a bare type parameter (e.g. `this T value`) has no type to attach to.
             if (string.IsNullOrWhiteSpace(thisTypeUid) || thisTypeUid.StartsWith("{", StringComparison.Ordinal)) continue;
 

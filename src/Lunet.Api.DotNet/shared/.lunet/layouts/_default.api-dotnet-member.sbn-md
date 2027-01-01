@@ -63,7 +63,7 @@ layout_type = site.api.dotnet.layout_type ?? "api-dotnet-base"
 <h3 id="parameters">Parameters</h3>
 {{~ for $param in member.syntax.parameters ~}}
 <div class="api-dotnet-parameter">
-<dl class="api-dotnet-parameter-list">{{ if $param.id }}<dt>{{$param.id}}</dt>{{ end }}<dd>{{$param.type | xref_to_html_link }}</dd></dl>
+<dl class="api-dotnet-parameter-list"><dt>{{$param.id}}</dt><dd>{{$param.type | xref_to_html_link }}</dd></dl>
 
 {{ api_dotnet_resolve_xrefs $param.description }}
 

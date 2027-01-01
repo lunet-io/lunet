@@ -43,6 +43,16 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
         [JsonProperty("isExtensionMethod")]
         public bool IsExtensionMethod { get; set; }
 
+        /// <summary>Receiver type UID of a static C# extension member, separate from its callable parameters.</summary>
+        [YamlMember(Alias = "extensionReceiver")]
+        [JsonProperty("extensionReceiver")]
+        public string ExtensionReceiver { get; set; }
+
+        /// <summary>Alternate setter UID for a C# extension property with two public accessors.</summary>
+        [YamlMember(Alias = "extensionSetter")]
+        [JsonProperty("extensionSetter")]
+        public string ExtensionSetter { get; set; }
+
         [YamlMember(Alias = Constants.PropertyName.Id)]
         [JsonProperty(Constants.PropertyName.Id)]
         public string Name { get; set; }

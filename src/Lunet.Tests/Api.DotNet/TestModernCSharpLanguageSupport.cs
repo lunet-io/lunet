@@ -343,6 +343,9 @@ public class TestModernCSharpLanguageSupport
                 extension<T>(Box<T> box) where T : class
                 {
                     public bool IsEmpty { get => true; set { } }
+                    public int Value { private get => 0; set { } }
+                    public int Readable { get => 0; private set { } }
+                    public int WriteOnly { set { } }
                     public TOther Convert<TOther>(T value, TOther other) => other;
                     public static Box<T> Create() => new();
                     public static Box<T> operator +(Box<T> left, Box<T> right) => left;
@@ -354,8 +357,9 @@ public class TestModernCSharpLanguageSupport
         var actual = Describe(ApiDotNetExtractorTestHelper.ExtractSingleFileAsReferencedAssembly(source));
 
         // The implementation methods are ordinary methods of a compiled assembly: they must not be listed on their own.
-        Assert.AreEqual(5, expected.Count);
+        Assert.AreEqual(8, expected.Count);
         CollectionAssert.AreEquivalent(expected, actual);
+        Assert.IsTrue(expected.Any(item => item.StartsWith("ModernFeatures.BoxExtensions.set_Value``1(", StringComparison.Ordinal)));
 
         static List<string> Describe(MetadataItem root) =>
             ApiDotNetExtractorTestHelper.FindSingleByTypeAndUidContains(root, MemberType.Class, "ModernFeatures.BoxExtensions").Items

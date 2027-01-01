@@ -25,6 +25,7 @@ public class TestApiDotNetReferencedProjectAndDuplicateUids
             """
             baseurl = "https://example.test"
             title = "ProjectReference XML Docs"
+            basepath = "/docs"
 
             with api.dotnet
               title = "ProjectReference XML Docs"
@@ -40,7 +41,15 @@ public class TestApiDotNetReferencedProjectAndDuplicateUids
             end
             """);
 
-        context.WriteAllText("site/readme.md", "---\ntitle: Home\n---\n# Home\n");
+        context.WriteAllText("site/readme.md", """
+            ---
+            title: Home
+            ---
+            [Value](xref:CoreLib.Extensions.set_Value(CoreLib.CoreThing,System.Int32))
+            [Count](xref:CoreLib.Extensions.set_Count(System.Int32))
+
+            {{ (apiref "CoreLib.Extensions.set_Count(System.Int32)").uid }}
+            """);
         context.WriteAllText("site/.lunet/layouts/_default.sbn-html", "<!doctype html><html><body>{{ content }}</body></html>");
 
         context.WriteAllText(
@@ -66,6 +75,17 @@ public class TestApiDotNetReferencedProjectAndDuplicateUids
                 /// <summary>Computes a core value from XML docs.</summary>
                 public int Compute() => 42;
             }
+
+            public static class Extensions
+            {
+                extension(CoreThing thing)
+                {
+                    public int Value { get => 0; set { } }
+                    public static int Count { get => 0; set { } }
+                    public int Secret { private get => 0; set { } }
+                    public int Readable { get => 0; private set { } }
+                }
+            }
             """);
 
         context.WriteAllText(
@@ -90,7 +110,8 @@ public class TestApiDotNetReferencedProjectAndDuplicateUids
 
             namespace AppLib;
 
-            /// <summary>AppThing uses CoreThing.</summary>
+            /// <summary>See <see cref='Extensions.extension(CoreThing).Value'/> and
+            /// <see cref = "Extensions.extension(CoreThing).Secret"/>.</summary>
             public sealed class AppThing
             {
                 /// <summary>Creates a CoreThing.</summary>
@@ -106,6 +127,28 @@ public class TestApiDotNetReferencedProjectAndDuplicateUids
             context.GetAbsolutePath($"site/.lunet/build/www/api/{UidHelper.Handleize("CoreLib.CoreThing")}/index.html")));
         StringAssert.Contains("CoreThing summary from CoreLib XML docs.", coreThingHtml);
         StringAssert.Contains("Computes a core value from XML docs.", coreThingHtml);
+
+        string Page(string uid) => context.GetAbsolutePath($"site/.lunet/build/www/api/{UidHelper.Handleize(uid)}/index.html");
+        var home = File.ReadAllText(context.GetAbsolutePath("site/.lunet/build/www/index.html"));
+        StringAssert.Contains("CoreLib.Extensions.get_Count", home);
+        var appHtml = WebUtility.HtmlDecode(File.ReadAllText(Page("AppLib.AppThing")));
+        StringAssert.Contains($"/docs/api/{UidHelper.Handleize("CoreLib.Extensions.set_Secret(CoreLib.CoreThing,System.Int32)")}/", appHtml);
+        StringAssert.Contains($"/docs/api/{UidHelper.Handleize("CoreLib.Extensions.get_Value(CoreLib.CoreThing)")}/", appHtml);
+        Assert.IsFalse(File.Exists(Page("CoreLib.Extensions.get_Secret(CoreLib.CoreThing)")));
+        Assert.IsFalse(File.Exists(Page("CoreLib.Extensions.set_Readable(CoreLib.CoreThing,System.Int32)")));
+        foreach (var (getter, setter) in new[]
+                 {
+                     ("CoreLib.Extensions.get_Value(CoreLib.CoreThing)", "CoreLib.Extensions.set_Value(CoreLib.CoreThing,System.Int32)"),
+                     ("CoreLib.Extensions.get_Count", "CoreLib.Extensions.set_Count(System.Int32)"),
+                 })
+        {
+            var target = $"/docs/api/{UidHelper.Handleize(getter)}/";
+            Assert.IsTrue(File.Exists(Page(getter)));
+            StringAssert.Contains($"url={target}", File.ReadAllText(Page(setter)));
+            StringAssert.Contains($"href=\"{target}\"", home);
+            StringAssert.Contains($"href=\"{target}\"", coreThingHtml);
+            StringAssert.DoesNotContain(UidHelper.Handleize(setter), coreThingHtml);
+        }
     }
 
     [Test]

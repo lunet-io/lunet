@@ -252,6 +252,8 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
                 CommentId = model.CommentId,
                 IsExplicitInterfaceImplementation = model.IsExplicitInterfaceImplementation,
                 IsExtensionMethod = model.IsExtensionMethod,
+                ExtensionReceiver = model.ExtensionReceiver,
+                ExtensionSetter = model.ExtensionSetter,
                 Parent = model.Parent?.Name,
                 Children = model.Items?.Select(x => x.Name).OrderBy(s => s).ToList(),
                 Type = model.Type,

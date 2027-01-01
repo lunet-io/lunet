@@ -102,6 +102,14 @@ public class TestApiDotNetEndToEndModernCSharp
                     where TOther : struct
             }
             """),
+        ("ApiE2E.CSharp14ExtensionMembers.get_Empty``1", "Property", "extension<TItem>(NullableApi<TItem>).Empty",
+            """
+            extension<TItem>(NullableApi<TItem> api)
+                where TItem : class
+            {
+                public static NullableApi<TItem> Empty { get; }
+            }
+            """),
         ("ApiE2E.CSharp14ExtensionMembers.get_Answer", "Property", "extension(Int32).Answer",
             """
             extension(int)
@@ -267,6 +275,15 @@ public class TestApiDotNetEndToEndModernCSharp
     }
 
     [Test]
+    public void TestGenericExtensionBlocksAreListedOnTheOpenType()
+    {
+        var page = ReadRenderedHtmlByUid("ApiE2E.NullableApi`1");
+        StringAssert.Contains(">extension<TItem>(NullableApi<TItem>).Convert<TOther>(TItem, TOther)</code>", page);
+        StringAssert.Contains(">extension<TItem>(NullableApi<TItem>).Empty</code>", page);
+        StringAssert.Contains(">ClassicConvert<TItem, TOther>", page);
+    }
+
+    [Test]
     public void TestCSharp14ExtensionMembersIncludeTheDocumentationOfTheBlock()
     {
         var method = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.TripleValue(ApiE2E.RecordClass,System.Int32)"];
@@ -285,18 +302,24 @@ public class TestApiDotNetEndToEndModernCSharp
         AssertParameters(classic, "parameters", ("api", "ApiE2E.NullableApi{{TItem}}", null), ("item", "{TItem}", null), ("other", "{TOther}", null));
         AssertParameters(generic, "typeParameters", ("TItem", null, "The item type."), ("TOther", null, "The other type."));
 
-        // A receiver can have no name when the block has static members only.
-        AssertParameters(_itemsByUid["ApiE2E.CSharp14ExtensionMembers.get_Answer"], "parameters", (null, "System.Int32", null));
+        var create = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.Create(System.Int32)"];
+        AssertParameters(create, "parameters", ("value", "System.Int32", null));
+        var addition = _itemsByUid["ApiE2E.CSharp14ExtensionMembers.op_Addition(ApiE2E.RecordClass,ApiE2E.RecordClass)"];
+        AssertParameters(addition, "parameters", ("left", "ApiE2E.RecordClass", null), ("right", "ApiE2E.RecordClass", null));
+        StringAssert.DoesNotContain("id=\"parameters\"", ReadRenderedHtmlByUid("ApiE2E.CSharp14ExtensionMembers.get_Answer"));
+        StringAssert.DoesNotContain("id=\"parameters\"", ReadRenderedHtmlByUid("ApiE2E.CSharp14ExtensionMembers.get_Default"));
     }
 
     [Test]
     public void TestCrefsToCSharp14ExtensionMembersAreResolved()
     {
         var page = ReadRenderedHtmlByUid("ApiE2E.XrefToExtensionMembers");
+        StringAssert.DoesNotContain("<G>$", page);
         foreach (var uid in new[]
                  {
                      "ApiE2E.CSharp14ExtensionMembers.TripleValue(ApiE2E.RecordClass,System.Int32)",
                      "ApiE2E.CSharp14ExtensionMembers.get_Doubled(ApiE2E.RecordClass)",
+                     "ApiE2E.CSharp14ExtensionMembers.get_Tag(ApiE2E.RecordClass)",
                  })
         {
             StringAssert.Contains($"/api/{UidHelper.Handleize(uid)}/", page);
@@ -462,6 +485,9 @@ public class TestApiDotNetEndToEndModernCSharp
             ExecuteScalar(searchDbPath, "SELECT COUNT(*) FROM pages WHERE url LIKE '/api/%';"),
             0,
             "Expected generated API pages to be indexed in search database.");
+
+        var setterUrl = $"/api/{UidHelper.Handleize("ApiE2E.CSharp14ExtensionMembers.set_Tag(ApiE2E.RecordClass,System.String)")}/";
+        Assert.AreEqual(0, ExecuteScalar(searchDbPath, "SELECT COUNT(*) FROM pages WHERE url = $url;", ("$url", setterUrl)));
 
         var recordClassUrl = $"/api/{UidHelper.Handleize("ApiE2E.RecordClass")}/";
         Assert.AreEqual(
@@ -775,6 +801,7 @@ public class TestApiDotNetEndToEndModernCSharp
                 /// <typeparam name="TItem">The item type.</typeparam>
                 extension<TItem>(NullableApi<TItem> api) where TItem : class
                 {
+                    public static NullableApi<TItem> Empty => new();
                     /// <typeparam name="TOther">The other type.</typeparam>
                     public TOther Convert<TOther>(TItem item, TOther other) where TOther : struct => other;
                 }
@@ -786,8 +813,9 @@ public class TestApiDotNetEndToEndModernCSharp
             }
 
             /// <summary>
-            /// See <see cref="CSharp14ExtensionMembers.extension(RecordClass).Doubled"/>
-            /// and <see cref="CSharp14ExtensionMembers.extension(RecordClass).TripleValue(int)"/>.
+            /// See <see cref="CSharp14ExtensionMembers.extension(RecordClass).Tag"/>,
+            /// <see cref='CSharp14ExtensionMembers.extension(RecordClass).Doubled'/>
+            /// and <see cref = "CSharp14ExtensionMembers.extension(RecordClass).TripleValue(int)"/>.
             /// </summary>
             public class XrefToExtensionMembers
             {

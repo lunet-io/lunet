@@ -92,7 +92,12 @@ namespace Microsoft.DocAsCode.Metadata.ManagedReference
         /// </summary>
         public static IMethodSymbol GetExtensionImplementation(ISymbol symbol)
         {
-            var method = symbol is IPropertySymbol property ? property.GetMethod ?? property.SetMethod : symbol as IMethodSymbol;
+            // A private getter can be present in source but absent from reference metadata.
+            var method = symbol as IMethodSymbol;
+            if (symbol is IPropertySymbol property)
+            {
+                method = property.GetMethod?.DeclaredAccessibility == Accessibility.Public ? property.GetMethod : property.SetMethod;
+            }
             return method?.AssociatedExtensionImplementation?.OriginalDefinition;
         }
 
