@@ -2,6 +2,7 @@
 // This file is licensed under the BSD-Clause 2 license.
 // See the license.txt file in the project root for more information.
 
+using System.Threading.Tasks;
 using Lunet.Cards;
 using Lunet.Tests.Infrastructure;
 
@@ -68,5 +69,49 @@ public class TestCardsModule
         Assert.AreEqual("website", plugin.Og.Type);
         Assert.AreEqual("https://example.com/docs", plugin.Og.Url);
         Assert.AreEqual("en_US", plugin.Og.Locale);
+    }
+
+    [Test]
+    public async Task TestCardsOgUrlUsesSingleBasePath()
+    {
+        using var context = new PhysicalLunetAppTestContext();
+        context.WriteAllText(
+            "site/config.scriban",
+            """
+            baseurl = "https://example.com"
+            basepath = "/NPlug"
+            title = "NPlug"
+            with cards.og
+                enable = true
+            end
+            """);
+        context.WriteAllText(
+            "site/.lunet/layouts/_default.sbn-html",
+            """
+            <!doctype html>
+            <html>
+            <head>
+            {{~ for $inc in site.html.head.includes ~}}
+            {{ include $inc }}
+            {{~ end ~}}
+            </head>
+            <body>{{ content }}</body>
+            </html>
+            """);
+        context.WriteAllText(
+            "site/docs/getting-started.md",
+            """
+            ---
+            title: Getting Started
+            ---
+            Hello world
+            """);
+
+        var siteDir = context.GetAbsolutePath("site");
+        var exitCode = await context.RunAsync($"--input-dir={siteDir}", "build");
+
+        Assert.AreEqual(0, exitCode);
+        var html = context.ReadAllText("site/.lunet/build/www/docs/getting-started/index.html");
+        StringAssert.Contains("<meta property=\"og:url\" content=\"https://example.com/NPlug/docs/getting-started\">", html);
     }
 }

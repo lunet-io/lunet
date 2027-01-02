@@ -176,6 +176,49 @@ public class TestCoreRunnerAndFinder
         Assert.AreEqual("/api/binding/", context.Site.Content.Finder.UrlRelRef(sourcePage, "xref:XenoAtom.Terminal.UI.Binding%601"));
     }
 
+    [TestCase(null, "https://example.com/api/binding/", "/api/binding/")]
+    [TestCase("/NPlug", "https://example.com/NPlug/api/binding/", "/NPlug/api/binding/")]
+    [TestCase("NPlug/", "https://example.com/NPlug/api/binding/", "/NPlug/api/binding/")]
+    [TestCase("/", "https://example.com/api/binding/", "/api/binding/")]
+    public void TestPageFinderResolvesXrefUrlsWithoutDuplicatingBasePath(string? basePath, string expectedRef, string expectedRelRef)
+    {
+        using var context = new SiteTestContext();
+        context.Site.BaseUrl = "https://example.com";
+        context.Site.BasePath = basePath;
+
+        var targetPage = context.CreateFileContentObject("/api/binding.md", "+++\n+++\n# Binding", withFrontMatterScript: true);
+        targetPage.Initialize();
+        targetPage.Uid = "Docs.Binding";
+
+        var sourcePage = context.CreateFileContentObject("/docs/readme.md", "+++\n+++\n# Docs", withFrontMatterScript: true);
+        sourcePage.Initialize();
+
+        context.Site.Pages.Add(targetPage);
+        context.Site.Pages.Add(sourcePage);
+        context.Site.Content.Finder.Process(ProcessingStage.AfterLoadingContent);
+
+        Assert.AreEqual(expectedRef, context.Site.Content.Finder.UrlRef(sourcePage, "xref:Docs.Binding"));
+        Assert.AreEqual(expectedRelRef, context.Site.Content.Finder.UrlRelRef(sourcePage, "xref:Docs.Binding"));
+    }
+
+    [Test]
+    public void TestPageFinderTreatsRootBasePathAsEmpty()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BaseUrl = "https://example.com";
+        context.Site.BasePath = "/";
+
+        var sourcePage = context.CreateFileContentObject("/docs/readme.md", "+++\n+++\n# Docs", withFrontMatterScript: true);
+        sourcePage.Initialize();
+
+        context.Site.Pages.Add(sourcePage);
+        context.Site.Content.Finder.Process(ProcessingStage.AfterLoadingContent);
+
+        Assert.AreEqual("https://example.com/docs", context.Site.Content.Finder.UrlRef(sourcePage, "/docs/"));
+        Assert.AreEqual("/docs", context.Site.Content.Finder.UrlRelRef(sourcePage, "/docs/"));
+        Assert.AreEqual("https://example.com/docs#section", context.Site.Content.Finder.UrlRef(sourcePage, "#section"));
+    }
+
     [Test]
     public void TestPageFinderKeepsFragmentOnlyLinksRelativeToCurrentPage()
     {

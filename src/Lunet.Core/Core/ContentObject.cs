@@ -226,19 +226,12 @@ public abstract class ContentObject : TemplateObject
         var urlWithoutBasePath = url;
         if (!string.IsNullOrEmpty(basePath))
         {
-            // Normalize base path
-            if (!basePath.StartsWith('/'))
+            basePath = basePath.Trim('/');
+            if (basePath.Length > 0)
             {
-                basePath = "/" + basePath;
+                var urlWithBasePath = UPath.Combine("/" + basePath, "." + url);
+                url = url.EndsWith('/') ? $"{urlWithBasePath.FullName}/" : urlWithBasePath.FullName;
             }
-
-            if (basePath.EndsWith('/'))
-            {
-                basePath = basePath.TrimEnd('/');
-            }
-
-            var urlWithBasePath = UPath.Combine(basePath, "." + url);
-            url = url.EndsWith('/') ? $"{urlWithBasePath.FullName}/" : url;
         }
 
         Url = url;
@@ -485,7 +478,10 @@ public class DynamicContentObject : ContentObject
 {
     public DynamicContentObject(SiteObject site, string url, string? section = null, UPath? path = null) : base(site, ContentObjectType.Dynamic, path: path)
     {
-        Url = new UPath($"{site.BasePath}/{url}").FullName;
+        var normalizedBasePath = string.IsNullOrEmpty(site.BasePath) ? string.Empty : site.BasePath.Trim('/');
+        Url = normalizedBasePath.Length > 0
+            ? new UPath($"/{normalizedBasePath}/{url}").FullName
+            : new UPath($"/{url}").FullName;
         UrlWithoutBasePath = url;
         Section = section;
 

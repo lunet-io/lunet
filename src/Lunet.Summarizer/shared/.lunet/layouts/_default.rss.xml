@@ -21,10 +21,10 @@
       {{~ if page.rss_section != null && post.section != page.rss_section; continue; end ~}}
     <item>
       <title>{{ post.title }}</title>
-      <link>{{ ref post.url }}</link>
+      <link>{{ ref (post.url_without_basepath ?? post.url) }}</link>
       <pubDate>{{ post.date | date.to_rfc822 | html.escape }}</pubDate>
       <author>{{ (post.author ?? site.author) | html.escape }}</author>
-      <guid isPermaLink="true">{{ ref post.url }}</guid>
+      <guid isPermaLink="true">{{ ref (post.url_without_basepath ?? post.url) }}</guid>
       <description>{{ post.summary | html.escape }}</description>
       {{~ for $tax in site.taxonomies ~}}
         {{~ $categories = post[$tax.name] ~}}

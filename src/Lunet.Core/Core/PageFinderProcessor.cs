@@ -238,7 +238,7 @@ public class PageFinderProcessor : ProcessorBase<ContentPlugin>
         url ??= "/";
 
         var baseUrl = Site.BaseUrl;
-        var basePath = Site.BasePath;
+        var normalizedBasePath = NormalizeBasePath(Site.BasePath);
 
         // In case of using URL on an external URL (https:), don't error but return it as it is
         if (url.Contains(':'))
@@ -248,8 +248,18 @@ public class PageFinderProcessor : ProcessorBase<ContentPlugin>
                 var xref = NormalizeUidLookup(url.Substring("xref:".Length));
                 if (TryFindByUid(xref, out var pageUid))
                 {
-                    url = pageUid.Url ?? string.Empty;
-                    return rel ? url : (string)(UPath)$"{baseUrl}/{(basePath ?? string.Empty)}/{url}";
+                    var targetUrl = pageUid.Url ?? string.Empty;
+                    if (rel)
+                    {
+                        return targetUrl;
+                    }
+
+                    if (targetUrl.Length == 0 || !targetUrl.StartsWith('/'))
+                    {
+                        targetUrl = "/" + targetUrl;
+                    }
+
+                    return BuildAbsoluteUrl(baseUrl, targetUrl, string.Empty, url);
                 }
 
                 if (TryGetExternalUid(xref, out _, out _, out url))
@@ -282,38 +292,15 @@ public class PageFinderProcessor : ProcessorBase<ContentPlugin>
                     throw new ArgumentException($"Malformed current page url `{pagePath}`", nameof(url));
                 }
 
-                if (!string.IsNullOrEmpty(basePath))
+                if (normalizedBasePath.Length > 0)
                 {
-                    // Normalize base path
-                    if (!basePath.StartsWith('/'))
-                    {
-                        basePath = "/" + basePath;
-                    }
-
-                    if (basePath.EndsWith('/'))
-                    {
-                        basePath = basePath.TrimEnd('/');
-                    }
-
-                    currentPath = UPath.Combine(basePath, "." + currentPath);
+                    currentPath = UPath.Combine(normalizedBasePath, "." + currentPath);
                 }
 
-                var currentFinalUrl = $"{baseUrl}{currentPath}";
-                if (!Uri.TryCreate(currentFinalUrl, UriKind.Absolute, out var currentUri))
-                {
-                    throw new ArgumentException($"Invalid url `{currentFinalUrl}`.", nameof(url));
-                }
-
-                return $"{currentUri.Scheme}://{currentUri.Host}{(currentUri.IsDefaultPort ? string.Empty : $":{currentUri.Port.ToString(CultureInfo.InvariantCulture)}")}{currentPath}{suffixPart}";
+                return BuildAbsoluteUrl(baseUrl, (string)currentPath, suffixPart, url);
             }
 
-            var selfUrl = $"{baseUrl}{suffixPart}";
-            if (!Uri.TryCreate(selfUrl, UriKind.Absolute, out _))
-            {
-                throw new ArgumentException($"Invalid url `{selfUrl}`.", nameof(url));
-            }
-
-            return selfUrl;
+            return BuildAbsoluteUrl(baseUrl, normalizedBasePath, suffixPart, url);
         }
 
         // Validate the url
@@ -349,32 +336,35 @@ public class PageFinderProcessor : ProcessorBase<ContentPlugin>
             absPath = newUrl;
         }
 
-        if (!string.IsNullOrEmpty(basePath))
+        if (normalizedBasePath.Length > 0)
         {
-            // Normalize base path
-            if (!basePath.StartsWith('/'))
-            {
-                basePath = "/" + basePath;
-            }
-
-            if (basePath.EndsWith('/'))
-            {
-                basePath = basePath.TrimEnd('/');
-            }
-
-            absPath = UPath.Combine(basePath, "." + absPath);
+            absPath = UPath.Combine(normalizedBasePath, "." + absPath);
         }
 
-        var finalUrl = $"{baseUrl}{absPath}";
+        var absoluteUrl = BuildAbsoluteUrl(baseUrl, (string)absPath, suffixPart, url);
+        return rel ? $"{absPath}{suffixPart}" : absoluteUrl;
+    }
 
+    private static string NormalizeBasePath(string? basePath)
+    {
+        if (string.IsNullOrEmpty(basePath))
+        {
+            return string.Empty;
+        }
+
+        basePath = basePath.Trim('/');
+        return basePath.Length == 0 ? string.Empty : "/" + basePath;
+    }
+
+    private static string BuildAbsoluteUrl(string? baseUrl, string path, string suffixPart, string originalUrl)
+    {
+        var finalUrl = path.Length == 0 ? $"{baseUrl}{suffixPart}" : $"{baseUrl}{path}";
         if (!Uri.TryCreate(finalUrl, UriKind.Absolute, out var uri))
         {
-            throw new ArgumentException($"Invalid url `{finalUrl}`.", nameof(url));
+            throw new ArgumentException($"Invalid url `{finalUrl}`.", nameof(originalUrl));
         }
-        
-        return rel
-            ? $"{absPath}{suffixPart}"
-            : $"{uri.Scheme}://{uri.Host}{(uri.IsDefaultPort ? string.Empty : $":{uri.Port.ToString(CultureInfo.InvariantCulture)}")}{absPath}{suffixPart}";
+
+        return $"{uri.Scheme}://{uri.Host}{(uri.IsDefaultPort ? string.Empty : $":{uri.Port.ToString(CultureInfo.InvariantCulture)}")}{path}{suffixPart}";
     }
 
     private static void SplitPathAndSuffix(string inputUrl, out string pathPart, out string suffixPart)

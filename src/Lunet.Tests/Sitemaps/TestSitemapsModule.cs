@@ -4,6 +4,7 @@
 
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using Lunet.Core;
 using Lunet.Sitemaps;
 using Lunet.Tests.Infrastructure;
@@ -64,6 +65,161 @@ public class TestSitemapsModule
         var robots = FindDynamicPageByUrl(context.Site.DynamicPages, "/robots.txt");
         Assert.NotNull(robots);
         StringAssert.Contains("Sitemap: https://example.com/sitemap.xml", robots!.Content!);
+    }
+
+    [TestCase("/NPlug")]
+    [TestCase("NPlug/")]
+    public void TestSitemapsProcessorWithBasePathDoesNotDuplicateBasePath(string basePath)
+    {
+        using var context = new SiteTestContext();
+        context.Site.BaseUrl = "https://example.com";
+        context.Site.BasePath = basePath;
+        _ = new SitemapsPlugin(context.Site);
+        var processor = context.Site.Content.BeforeLoadingProcessors.Find<SitemapsProcessor>()!;
+        processor.Process(ProcessingStage.BeforeLoadingContent);
+
+        var rootPage = context.CreateFileContentObject("/readme.md", "+++\n+++\n# Home", withFrontMatterScript: true);
+        rootPage.Initialize();
+
+        var docPage = context.CreateFileContentObject("/docs/getting-started.md", "+++\n+++\n# Getting Started", withFrontMatterScript: true);
+        docPage.Initialize();
+
+        var htmlPage = context.CreateFileContentObject("/docs/page.html", "<h1>Hello</h1>");
+        htmlPage.Initialize();
+
+        processor.TryProcessContent(rootPage, ContentProcessingStage.Running);
+        processor.TryProcessContent(docPage, ContentProcessingStage.Running);
+        processor.TryProcessContent(htmlPage, ContentProcessingStage.Running);
+        processor.Process(ProcessingStage.BeforeProcessingContent);
+
+        var sitemap = FindDynamicPageByUrl(context.Site.DynamicPages, "/NPlug/sitemap.xml");
+        Assert.NotNull(sitemap);
+        Assert.AreEqual("/sitemap.xml", sitemap!.UrlWithoutBasePath);
+
+        var urls = sitemap.ScriptObjectLocal!["urls"] as ScriptCollection;
+        Assert.NotNull(urls);
+        Assert.AreEqual(3, urls!.Count);
+
+        var locValues = new[]
+        {
+            ((SitemapUrl)urls[0]!).Url,
+            ((SitemapUrl)urls[1]!).Url,
+            ((SitemapUrl)urls[2]!).Url
+        };
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "https://example.com/NPlug",
+                "https://example.com/NPlug/docs/getting-started",
+                "https://example.com/NPlug/docs/page.html"
+            },
+            locValues);
+
+        var robots = FindDynamicPageByUrl(context.Site.DynamicPages, "/NPlug/robots.txt");
+        Assert.NotNull(robots);
+        Assert.AreEqual("/robots.txt", robots!.UrlWithoutBasePath);
+        Assert.AreEqual("Sitemap: https://example.com/NPlug/sitemap.xml", robots.Content);
+    }
+
+    [Test]
+    public void TestSitemapsProcessorWithMatchingSectionAndBasePathName()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BaseUrl = "https://example.com";
+        context.Site.BasePath = "/docs";
+        _ = new SitemapsPlugin(context.Site);
+        var processor = context.Site.Content.BeforeLoadingProcessors.Find<SitemapsProcessor>()!;
+        processor.Process(ProcessingStage.BeforeLoadingContent);
+
+        var docsIndex = context.CreateFileContentObject("/docs/readme.md", "+++\n+++\n# Docs", withFrontMatterScript: true);
+        docsIndex.Initialize();
+
+        processor.TryProcessContent(docsIndex, ContentProcessingStage.Running);
+        processor.Process(ProcessingStage.BeforeProcessingContent);
+
+        var sitemap = FindDynamicPageByUrl(context.Site.DynamicPages, "/docs/sitemap.xml");
+        Assert.NotNull(sitemap);
+        var urls = sitemap!.ScriptObjectLocal!["urls"] as ScriptCollection;
+        Assert.NotNull(urls);
+        Assert.AreEqual(1, urls!.Count);
+        Assert.AreEqual("https://example.com/docs/docs", ((SitemapUrl)urls[0]!).Url);
+
+        var robots = FindDynamicPageByUrl(context.Site.DynamicPages, "/docs/robots.txt");
+        Assert.NotNull(robots);
+        Assert.AreEqual("Sitemap: https://example.com/docs/sitemap.xml", robots!.Content);
+    }
+
+    [Test]
+    public void TestSitemapsProcessorWithRootBasePathTreatsBasePathAsEmpty()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BaseUrl = "https://example.com";
+        context.Site.BasePath = "/";
+        _ = new SitemapsPlugin(context.Site);
+        var processor = context.Site.Content.BeforeLoadingProcessors.Find<SitemapsProcessor>()!;
+        processor.Process(ProcessingStage.BeforeLoadingContent);
+
+        var docPage = context.CreateFileContentObject("/docs/getting-started.md", "+++\n+++\n# Getting Started", withFrontMatterScript: true);
+        docPage.Initialize();
+
+        processor.TryProcessContent(docPage, ContentProcessingStage.Running);
+        processor.Process(ProcessingStage.BeforeProcessingContent);
+
+        var sitemap = FindDynamicPageByUrl(context.Site.DynamicPages, "/sitemap.xml");
+        Assert.NotNull(sitemap);
+        var urls = sitemap!.ScriptObjectLocal!["urls"] as ScriptCollection;
+        Assert.NotNull(urls);
+        Assert.AreEqual(1, urls!.Count);
+        Assert.AreEqual("https://example.com/docs/getting-started", ((SitemapUrl)urls[0]!).Url);
+
+        var robots = FindDynamicPageByUrl(context.Site.DynamicPages, "/robots.txt");
+        Assert.NotNull(robots);
+        Assert.AreEqual("Sitemap: https://example.com/sitemap.xml", robots!.Content);
+    }
+
+    [Test]
+    public async Task TestSitemapsBuildOutputWithBasePathProducesSingleBasePathUrls()
+    {
+        using var context = new PhysicalLunetAppTestContext();
+        context.WriteAllText(
+            "site/config.scriban",
+            """
+            baseurl = "https://example.com"
+            basepath = "/NPlug"
+            """);
+        context.WriteAllText(
+            "site/.lunet/layouts/_default.sbn-html",
+            "<!doctype html><html><body>{{ content }}</body></html>");
+        context.WriteAllText(
+            "site/readme.md",
+            """
+            ---
+            title: Home
+            ---
+            Welcome
+            """);
+        context.WriteAllText(
+            "site/docs/getting-started.md",
+            """
+            ---
+            title: Getting Started
+            ---
+            Hello
+            """);
+
+        var siteDir = context.GetAbsolutePath("site");
+        var exitCode = await context.RunAsync($"--input-dir={siteDir}", "build");
+
+        Assert.AreEqual(0, exitCode, string.Join("\n", context.Logs));
+
+        var sitemap = context.ReadAllText("site/.lunet/build/www/sitemap.xml");
+        StringAssert.Contains("<loc>https://example.com/NPlug</loc>", sitemap);
+        StringAssert.Contains("<loc>https://example.com/NPlug/docs/getting-started</loc>", sitemap);
+        StringAssert.DoesNotContain("/NPlug/NPlug", sitemap);
+
+        var robots = context.ReadAllText("site/.lunet/build/www/robots.txt");
+        StringAssert.Contains("Sitemap: https://example.com/NPlug/sitemap.xml", robots);
+        StringAssert.DoesNotContain("/NPlug/NPlug", robots);
     }
 
     [Test]

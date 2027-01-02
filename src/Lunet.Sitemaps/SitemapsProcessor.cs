@@ -59,7 +59,7 @@ public class SitemapsProcessor : ContentProcessor<SitemapsPlugin>
                 {
                     ContentType = ContentType.Txt,
                     LayoutType = ContentLayoutTypes.List,
-                    Content = $"Sitemap: {Site.Content.Finder.UrlRef(null, sitemapContent.Url ?? DefaultUrl)}"
+                    Content = $"Sitemap: {Site.Content.Finder.UrlRef(null, GetSiteRelativeUrl(sitemapContent, DefaultUrl))}"
                 };
                 Site.DynamicPages.Add(robotsContent);
             }
@@ -78,7 +78,7 @@ public class SitemapsProcessor : ContentProcessor<SitemapsPlugin>
         var allowSiteMap = file[SitemapPageVariables.Sitemap] is bool v ? v : true;
         if (!allowSiteMap) return ContentResult.Continue;
             
-        var url = Site.Content.Finder.UrlRef(null, file.Url ?? "/");
+        var url = Site.Content.Finder.UrlRef(null, GetSiteRelativeUrl(file, "/"));
 
         var sitemapUrl = new SitemapUrl(url)
         {
@@ -101,5 +101,16 @@ public class SitemapsProcessor : ContentProcessor<SitemapsPlugin>
         }
 
         return ContentResult.Continue;
+    }
+
+    private static string GetSiteRelativeUrl(ContentObject content, string defaultUrl)
+    {
+        var url = content.UrlWithoutBasePath ?? content.Url ?? defaultUrl;
+        if (url.Length == 0)
+        {
+            return defaultUrl;
+        }
+
+        return url.StartsWith('/') || url.Contains(':') ? url : "/" + url;
     }
 }

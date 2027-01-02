@@ -91,6 +91,33 @@ public class TestCoreSiteAndContentObjects
     }
 
     [Test]
+    public void TestFileContentObjectAppliesBasePathToFileUrl()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BasePath = "/NPlug";
+        var page = context.CreateFileContentObject("/docs/page.html", "<h1>Hello</h1>");
+
+        page.Initialize();
+
+        Assert.AreEqual("/docs/page.html", page.UrlWithoutBasePath);
+        Assert.AreEqual("/NPlug/docs/page.html", page.Url);
+        Assert.AreEqual("/docs/page.html", (string)page.GetDestinationPath());
+    }
+
+    [Test]
+    public void TestFileContentObjectTreatsRootBasePathAsEmpty()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BasePath = "/";
+        var page = context.CreateFileContentObject("/docs/readme.md", "+++\n+++\nHello", withFrontMatterScript: true);
+
+        page.Initialize();
+
+        Assert.AreEqual("/docs/", page.UrlWithoutBasePath);
+        Assert.AreEqual("/docs/", page.Url);
+    }
+
+    [Test]
     public void TestContentObjectChangeContentTypeUpdatesExtensions()
     {
         using var context = new SiteTestContext();
@@ -163,5 +190,18 @@ public class TestCoreSiteAndContentObjects
         Assert.AreEqual("feeds", page.Section);
         Assert.AreEqual("/terminal/rss.xml", page.Url);
         Assert.AreEqual("rss.xml", page.UrlWithoutBasePath);
+    }
+
+    [Test]
+    public void TestDynamicContentObjectNormalizesBasePathWithoutLeadingSlash()
+    {
+        using var context = new SiteTestContext();
+        context.Site.BasePath = "NPlug/";
+
+        var page = context.CreateDynamicContentObject("/sitemap.xml");
+        page.ContentType = ContentType.Xml;
+
+        Assert.AreEqual("/NPlug/sitemap.xml", page.Url);
+        Assert.AreEqual("/sitemap.xml", page.UrlWithoutBasePath);
     }
 }
